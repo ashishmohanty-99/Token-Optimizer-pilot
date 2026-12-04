@@ -1,0 +1,31 @@
+---
+name: compress
+description: Rewrite a prompt, CLAUDE.md, skill, or other instruction text to use fewer tokens without losing meaning, with a before/after estimate.
+disable-model-invocation: true
+argument-hint: "<file path, or paste the text>"
+---
+
+# Compress
+
+Input: `$ARGUMENTS` is a file path or the text itself. If empty, ask for one.
+
+## Procedure
+
+1. Read the input once. Identify its purpose and what it must still make Claude do.
+2. Measure: `python3 "${CLAUDE_SKILL_DIR}/scripts/estimate.py" <file>` for files (or `python`/`py -3` on Windows). For pasted text, estimate as characters / 4.
+3. Rewrite following `../optimize/references/prompt-patterns.md`:
+   - Cut filler, hedging, politeness, restated context, defaults Claude already follows, duplicate examples.
+   - Prefer imperative bullets over paragraphs. One rule, stated once.
+   - Keep verbatim: code blocks, commands, URLs, identifiers, paths, numbers, error strings, hard constraints, and any "why" that is not obvious.
+   - Never change meaning. If unsure whether something is load-bearing, keep it and flag it.
+4. Output:
+   - The compressed text.
+   - `Before ~N tokens, after ~M tokens (-X%), estimated.`
+   - Up to 3 bullets listing what was removed or merged, and any item kept but questionable.
+5. For a file: show the result first. Write to the file only after the user agrees, and keep the original recoverable (git, or save as `<name>.orig`).
+
+## Do not
+
+- Compress below clarity. A prompt that causes a retry costs more than it saved.
+- Remove safety, security, or compliance rules.
+- Translate or restyle beyond what shortens it.

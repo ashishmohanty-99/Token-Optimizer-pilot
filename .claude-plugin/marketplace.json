@@ -1,0 +1,19 @@
+{
+  "name": "token-optimizer-marketplace",
+  "owner": {
+    "name": "ashishmohanty-99"
+  },
+  "metadata": {
+    "description": "Skills that cut unnecessary token usage in Claude Code sessions."
+  },
+  "plugins": [
+    {
+      "name": "token-optimizer",
+      "source": "./plugins/token-optimizer",
+      "description": "Audit context bloat, compress prompts and memory files, and keep Claude's responses and tool use lean.",
+      "version": "0.1.0",
+      "license": "MIT",
+      "keywords": ["tokens", "cost", "context", "optimization", "prompt"]
+    }
+  ]
+}
