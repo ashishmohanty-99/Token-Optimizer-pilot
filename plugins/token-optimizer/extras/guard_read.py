@@ -8,6 +8,7 @@ Blocks (exit code 2, message to stderr, which Claude sees):
 
 Disable temporarily: set TOKEN_GUARD_DISABLE=1. Never blocks on its own errors.
 """
+import datetime
 import json
 import os
 import sys
@@ -45,6 +46,30 @@ def check(tool_input, max_bytes=DEFAULT_MAX_BYTES):
     return None
 
 
+def ledger_file():
+    base = os.environ.get("TOKEN_OPT_HOME")
+    if not base:
+        base = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),
+                            "token-optimizer")
+    return os.path.join(base, "ledger.jsonl")
+
+
+def log_saving(tool_input, session_id, tokens=None):
+    """Append an estimated saving (gross tokens not read) to the ledger. Never raises."""
+    try:
+        path = tool_input.get("file_path") or ""
+        if tokens is None:
+            tokens = os.path.getsize(path) // 4 if os.path.isfile(path) else 0
+        entry = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(), "kind": "guard_block",
+                 "tokens": int(tokens), "recurring": False, "session": session_id, "detail": path[-120:]}
+        lf = ledger_file()
+        os.makedirs(os.path.dirname(lf), exist_ok=True)
+        with open(lf, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry) + "\n")
+    except Exception:
+        pass
+
+
 def main():
     if os.environ.get("TOKEN_GUARD_DISABLE") == "1":
         return 0
@@ -53,6 +78,8 @@ def main():
         tool_input = payload.get("tool_input") or {}
         max_bytes = int(os.environ.get("TOKEN_GUARD_MAX_BYTES", DEFAULT_MAX_BYTES))
         reason = check(tool_input, max_bytes)
+        if reason:
+            log_saving(tool_input, payload.get("session_id"))
     except Exception:
         return 0
     if reason:
