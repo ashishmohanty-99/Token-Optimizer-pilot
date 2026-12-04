@@ -23,6 +23,8 @@ Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that b
 /plugin install token-optimizer@token-optimizer-marketplace
 ```
 
+Requires Git 2.42+ on each machine, because this repository uses SHA-256 object format.
+
 ### Roll out to a team
 
 Commit this to the team repo's `.claude/settings.json`; members are prompted to install on trust:
@@ -58,12 +60,15 @@ Or just talk: "this session is getting expensive", "why is my context so big". T
 
 The scripts need Python 3.9+ (stdlib only). Without Python, `audit` falls back to a manual checklist and everything else still works.
 
+### Piloting with a team
+
+See [docs/PILOT.md](docs/PILOT.md): timeline, privacy-safe summary export, team aggregation, go/no-go criteria, rollback, and the organization rollout steps.
+
 ### Optional guard hook
 
 1. Copy `plugins/token-optimizer/extras/guard_read.py` to `.claude/hooks/`.
 2. Merge `extras/settings-snippet.json` into `.claude/settings.json` (use `python` instead of `python3` on Windows if needed).
-3. Override when needed: `TOKEN_GUARD_DISABLE=1`, or raise `TOKEN_GUARD_MAX_BYTES`.
-
+3. Override when needed: `TOKEN_GUARD_DISABLE=1`, or raise `TOKEN_GUARD_MAX_BYTES`. By default it blocks only `node_modules`, `.git`, `__pycache__`, lockfiles, minified files, source maps, and huge unranged reads. Add more with `TOKEN_GUARD_BLOCK_DIRS="dist,build"`.
 ## Honest limits
 
 - Token counts are estimates (about 4 characters per token). Confirm with `/context`.

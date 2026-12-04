@@ -7,7 +7,7 @@ argument-hint: "[--project TEXT] [--since YYYY-MM-DD] [--split YYYY-MM-DD]"
 
 # Token report
 
-1. Run (stdlib Python 3, read-only; `python`/`py -3` on Windows):
+1. Run (stdlib Python 3.9+, read-only). Interpreter order: `python3`, `python`, `py -3` (on Windows `python3` may be a failing Store stub; use the next):
 
 ```
 python3 "${CLAUDE_SKILL_DIR}/scripts/report.py" $ARGUMENTS

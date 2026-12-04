@@ -7,7 +7,7 @@ argument-hint: "[--plugins] [--json]"
 
 # Token audit
 
-1. Run the scanner (stdlib Python 3, read-only). Use `python3`, or `python` / `py -3` on Windows:
+1. Run the scanner (stdlib Python 3.9+, read-only). Use the first interpreter that works, in this order: `python3`, `python`, `py -3`. On Windows `python3` is often a Store stub that fails; just move to the next one, do not install anything without asking.
 
 ```
 python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --cwd . $ARGUMENTS

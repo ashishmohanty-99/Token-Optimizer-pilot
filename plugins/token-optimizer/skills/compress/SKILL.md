@@ -12,7 +12,7 @@ Input: `$ARGUMENTS` is a file path or the text itself. If empty, ask for one.
 ## Procedure
 
 1. Read the input once. Identify its purpose and what it must still make Claude do.
-2. Measure: `python3 "${CLAUDE_SKILL_DIR}/scripts/estimate.py" <file>` for files (or `python`/`py -3` on Windows). For pasted text, estimate as characters / 4.
+2. Measure: `python3 "${CLAUDE_SKILL_DIR}/scripts/estimate.py" <file>` for files. Interpreter order: `python3`, `python`, `py -3` (on Windows `python3` may be a failing Store stub; use the next). No Python at all: estimate as characters / 4.
 3. Rewrite following `../optimize/references/prompt-patterns.md`:
    - Cut filler, hedging, politeness, restated context, defaults Claude already follows, duplicate examples.
    - Prefer imperative bullets over paragraphs. One rule, stated once.

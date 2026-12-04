@@ -2,7 +2,7 @@
 """Optional PreToolUse hook for the Read tool: block token-wasting reads.
 
 Blocks (exit code 2, message to stderr, which Claude sees):
-  - paths inside node_modules, .git, dist, build, .next, __pycache__
+  - paths inside node_modules, .git, __pycache__ (add more via TOKEN_GUARD_BLOCK_DIRS="dist,build")
   - lockfiles, minified files, source maps
   - files larger than TOKEN_GUARD_MAX_BYTES (default 200000) read without offset/limit
 
@@ -13,7 +13,9 @@ import json
 import os
 import sys
 
-BLOCK_DIRS = ("node_modules", ".git", "dist", "build", ".next", "__pycache__")
+# Default list is deliberately conservative: only directories that are never hand-written source.
+# Add more with TOKEN_GUARD_BLOCK_DIRS="dist,build,.next" (comma separated).
+BLOCK_DIRS = ("node_modules", ".git", "__pycache__")
 BLOCK_NAMES = {
     "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
     "Cargo.lock", "composer.lock", "Gemfile.lock",
@@ -22,7 +24,7 @@ BLOCK_SUFFIXES = (".min.js", ".min.css", ".map")
 DEFAULT_MAX_BYTES = 200000
 
 
-def check(tool_input, max_bytes=DEFAULT_MAX_BYTES):
+def check(tool_input, max_bytes=DEFAULT_MAX_BYTES, extra_dirs=()):
     """Return a block reason string, or None to allow."""
     path = tool_input.get("file_path") or ""
     if not path:
@@ -30,7 +32,7 @@ def check(tool_input, max_bytes=DEFAULT_MAX_BYTES):
     norm = path.replace("\\", "/")
     parts = norm.split("/")
     name = parts[-1]
-    for d in BLOCK_DIRS:
+    for d in tuple(BLOCK_DIRS) + tuple(extra_dirs):
         if d in parts[:-1]:
             return "Blocked read inside '%s/'. Use Grep for specific symbols, or ask the user." % d
     if name in BLOCK_NAMES or name.endswith(BLOCK_SUFFIXES):
@@ -77,7 +79,8 @@ def main():
         payload = json.load(sys.stdin)
         tool_input = payload.get("tool_input") or {}
         max_bytes = int(os.environ.get("TOKEN_GUARD_MAX_BYTES", DEFAULT_MAX_BYTES))
-        reason = check(tool_input, max_bytes)
+        extra = tuple(d.strip() for d in os.environ.get("TOKEN_GUARD_BLOCK_DIRS", "").split(",") if d.strip())
+        reason = check(tool_input, max_bytes, extra)
         if reason:
             log_saving(tool_input, payload.get("session_id"))
     except Exception:

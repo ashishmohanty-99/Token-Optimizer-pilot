@@ -20,6 +20,7 @@ from pathlib import Path
 
 DEFAULT_WEIGHTS = {"fresh": 1.0, "read": 0.1, "write5m": 1.25, "write1h": 2.0, "output": 5.0}
 CHARS_PER_TOKEN = 4
+TOOL_VERSION = "0.3.0"
 
 
 def claude_dir():
@@ -198,12 +199,27 @@ def build(args):
         "largest_results": sorted(results, reverse=True)[:args.top],
         "repeated_reads": [[p, n, s] for (s, p), n in reads.most_common(args.top) if n > 1],
         "ledger": {k: {"events": v[0], "est_tokens": v[1]} for k, v in saved.items()},
+        "overall": window_stats(sessions),
     }
     if args.split:
         before = [s for s in sessions if s["start"][:10] < args.split]
         after = [s for s in sessions if s["start"][:10] >= args.split]
         report["split"] = {"date": args.split, "before": window_stats(before), "after": window_stats(after)}
     return report
+
+
+def privacy_summary(r, label):
+    """Numbers only: no paths, commands, file names, or project names. Safe to share with a pilot lead."""
+    t = r["totals"]
+    calls = max(t.get("calls", 0), 1)
+    return {
+        "schema": 1, "label": label or "", "tool_version": TOOL_VERSION,
+        "calls": t.get("calls", 0), "cache_hit": round(t.get("cache_hit", 0), 4),
+        "output_per_call": round(t.get("output", 0) / calls, 1),
+        "weighted_total": round(t.get("weighted", 0), 1),
+        "overall": r.get("overall"), "split": r.get("split"),
+        "ledger": r.get("ledger", {}),
+    }
 
 
 def fmt(n):
@@ -264,9 +280,15 @@ def main(argv=None):
     ap.add_argument("--weights", help='JSON overrides, e.g. {"output": 4}')
     ap.add_argument("--top", type=int, default=8)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--summary-json", action="store_true",
+                    help="print a numbers-only summary (no paths/commands) for sharing with a pilot lead")
+    ap.add_argument("--label", help="name for --summary-json, e.g. a first name or alias")
     args = ap.parse_args(argv)
     r = build(args)
-    print(json.dumps(r, indent=2, default=str) if args.json else render(r))
+    if args.summary_json:
+        print(json.dumps(privacy_summary(r, args.label), indent=2))
+    else:
+        print(json.dumps(r, indent=2, default=str) if args.json else render(r))
     return 0
 
 

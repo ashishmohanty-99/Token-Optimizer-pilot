@@ -117,7 +117,13 @@ class GuardTests(unittest.TestCase):
         self.assertIsNotNone(guard.check({"file_path": "/app/node_modules/x/index.js"}))
 
     def test_blocks_windows_path(self):
-        self.assertIsNotNone(guard.check({"file_path": "C:\\app\\dist\\bundle.js"}))
+        self.assertIsNotNone(guard.check({"file_path": "C:\\app\\node_modules\\x\\a.js"}))
+
+    def test_dist_allowed_by_default_blocked_when_configured(self):
+        p = {"file_path": "/app/dist/bundle.js"}
+        self.assertIsNone(guard.check(p))
+        self.assertIsNotNone(guard.check(p, extra_dirs=("dist",)))
+        self.assertIsNone(guard.check({"file_path": "/app/src/build/tool.py"}))
 
     def test_blocks_lockfile_and_minified(self):
         self.assertIsNotNone(guard.check({"file_path": "/app/package-lock.json"}))
@@ -212,6 +218,45 @@ def report_args(projects_dir, *extra):
         if tok == "--split":
             ns.split = extra[i + 1]
     return ns
+
+
+aggregate = load(PLUGIN / "skills" / "report" / "scripts" / "aggregate.py", "aggregate")
+
+
+class SummaryAndAggregateTests(unittest.TestCase):
+    def make_summary(self, tmp, name, before, after):
+        proj = Path(tmp) / name / "projects"
+        lines = []
+        for i in range(4):
+            lines.append(assistant("b%d" % i, "2026-11-0%dT00:00:00Z" % (i + 1), before, sid="b%d" % i))
+            lines.append(assistant("a%d" % i, "2026-12-0%dT00:00:00Z" % (i + 1), after, sid="a%d" % i))
+        write_transcript(proj / "p" / "x.jsonl", lines)
+        args = report_args(proj, "--split", "2026-12-01")
+        args.summary_json = True
+        r = report.build(args)
+        s = report.privacy_summary(r, name)
+        out = Path(tmp) / (name + ".json")
+        out.write_text(json.dumps(s), encoding="utf-8")
+        return s, out
+
+    def test_summary_has_no_paths_and_aggregates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            s1, f1 = self.make_summary(tmp, "alice", 1000, 500)
+            s2, f2 = self.make_summary(tmp, "bob", 1000, 800)
+            self.assertNotIn("/p", json.dumps(s1).replace("/projects", ""))
+            self.assertNotIn("cwd", json.dumps(s1))
+            rows = [aggregate.row(aggregate.load(str(f)), n) for f, n in ((f1, "alice"), (f2, "bob"))]
+            summ = aggregate.summarize(rows)
+            self.assertEqual(summ["with_enough_data"], 2)
+            self.assertEqual(summ["improved"], 2)
+            self.assertLess(summ["median_units_per_session_change_pct"], 0)
+            self.assertIn("# Pilot results", aggregate.render(rows, summ))
+
+    def test_rejects_non_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.json"
+            bad.write_text("{}", encoding="utf-8")
+            self.assertEqual(aggregate.main([str(bad)]), 1)
 
 
 class LedgerWriteTests(unittest.TestCase):

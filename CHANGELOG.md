@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Pilot kit: docs/PILOT.md, `report --summary-json` (numbers only), `aggregate.py` team table, feedback issue template.
+- Guard hook is conservative by default (no dist/build); extend with TOKEN_GUARD_BLOCK_DIRS.
+- Skills try python3, python, py -3 in order.
+
 ## 0.2.0
 
 - New `/token-optimizer:report`: exact usage from session transcripts, tool-output and re-read analysis, before/after split.
