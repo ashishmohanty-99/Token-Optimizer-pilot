@@ -22,6 +22,6 @@ python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --cwd . $ARGUMENTS
    - Top 5 fixes ranked by estimated saving. Each: file, action, rough saving.
    - Habits worth changing, only if the evidence supports it.
 
-4. Token counts are estimates (about 4 characters per token). Say so once. Suggest `/context` to confirm real numbers, including MCP tool definitions, which the scanner can count but not size.
+4. Token counts are estimates (about 4 characters per token). Say so once. Suggest confirming real numbers in the tool's own context or usage view (Claude Code: `/context`), including MCP tool definitions, which the scanner can count but not size.
 
-5. Do not edit anything during the audit. Offer to apply specific fixes, then wait. For rewriting memory files or skills, use `/token-optimizer:compress`.
+5. Do not edit anything during the audit. Offer to apply specific fixes, then wait. For rewriting memory files, rules, or skills, point to the compress skill (shown as `/token-optimizer:compress` in Claude Code, `/compress` in Cursor).

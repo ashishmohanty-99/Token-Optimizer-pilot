@@ -23,7 +23,7 @@ Input: `$ARGUMENTS` is a file path or the text itself. If empty, ask for one. (`
    - `Before ~N tokens, after ~M tokens (-X%), estimated.`
    - Up to 3 bullets listing what was removed or merged, and any item kept but questionable.
 5. For a file: show the result first. Write to the file only after the user agrees, and keep the original recoverable (git, or save as `<name>.orig`).
-6. After writing, record the saving so `/token-optimizer:report` can count it: `python3 "${CLAUDE_SKILL_DIR}/scripts/estimate.py" --compare <name>.orig <name> --log`. Files loaded every session (CLAUDE.md, skills) save that amount each session.
+6. After writing, record the saving so the report skill can count it: `python3 "${CLAUDE_SKILL_DIR}/scripts/estimate.py" --compare <name>.orig <name> --log`. Files loaded every session (CLAUDE.md, skills) save that amount each session.
 
 ## Do not
 
