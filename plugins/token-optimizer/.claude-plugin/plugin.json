@@ -1,6 +1,6 @@
 {
   "name": "token-optimizer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Audit context bloat, compress prompts and memory files, and keep Claude's responses and tool use lean.",
   "author": {
     "name": "ashishmohanty-99"

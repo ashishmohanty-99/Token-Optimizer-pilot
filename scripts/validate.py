@@ -69,6 +69,23 @@ def main():
                     fail(errors, "%s: missing description" % rel)
                 if len(desc) > MAX_DESC:
                     fail(errors, "%s: description %d chars > %d" % (rel, len(desc), MAX_DESC))
+    cursor_market = check_json(ROOT / ".cursor-plugin" / "marketplace.json", errors)
+    if cursor_market and market:
+        claude_by_name = {p.get("name"): p for p in market.get("plugins", [])}
+        for plugin in cursor_market.get("plugins", []):
+            src = ROOT / plugin.get("source", "")
+            manifest = check_json(src / ".cursor-plugin" / "plugin.json", errors)
+            ref = claude_by_name.get(plugin.get("name"))
+            if ref is None:
+                fail(errors, "cursor plugin '%s' missing from .claude-plugin/marketplace.json" % plugin.get("name"))
+            if manifest:
+                if manifest.get("name") != plugin.get("name"):
+                    fail(errors, "cursor plugin name mismatch for %s" % plugin.get("source"))
+                if ref and manifest.get("version") != ref.get("version"):
+                    fail(errors, "cursor plugin.json version differs from marketplace.json version")
+                skills_dir = src / str(manifest.get("skills", "")).lstrip("./")
+                if not skills_dir.is_dir():
+                    fail(errors, "cursor plugin 'skills' path not found: %s" % manifest.get("skills"))
     for e in errors:
         print("FAIL: " + e)
     if not errors:

@@ -58,6 +58,10 @@ Or just talk: "this session is getting expensive", "why is my context so big". T
 
 The scripts need Python 3.9+ (stdlib only). Without Python, `audit` falls back to a manual checklist and everything else still works.
 
+### Cursor
+
+The repo also carries `.cursor-plugin/` manifests. Import `https://github.com/ashishmohanty-99/Token-Optimizer-pilot` as a team marketplace (admin) or copy the skill folders into `.cursor/skills/`. See [docs/CURSOR.md](docs/CURSOR.md). Not yet confirmed in a live Cursor install; the pilot does that.
+
 ### Piloting with a team
 
 See [docs/PILOT.md](docs/PILOT.md): timeline, privacy-safe summary export, team aggregation, go/no-go criteria, rollback, and the organization rollout steps.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Cursor support: `.cursor-plugin/` manifests, docs/CURSOR.md, opt-in agent-requested rule.
+- `audit` scans AGENTS.md, .cursorrules, .cursor/rules (alwaysApply vs scoped), .cursor/mcp.json, .cursor/skills.
+- `usage_compare.py`: before/after per-user usage from any usage-export CSV (tokens per request for Auto mode).
+- Skills no longer depend on a Claude-only path variable.
+
 ## 0.3.0
 
 - Pilot kit: docs/PILOT.md, `report --summary-json` (numbers only), `aggregate.py` team table, feedback issue template.

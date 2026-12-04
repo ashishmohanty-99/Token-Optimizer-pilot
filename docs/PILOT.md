@@ -18,6 +18,8 @@ Find out, with measured numbers, whether the plugin reduces token use without hu
 | Day 14 | Everyone exports a summary (below) and fills the feedback issue. |
 | Day 15 | Lead aggregates and decides. |
 
+> Using Cursor (any Claude model, including Auto)? Follow [CURSOR.md](CURSOR.md) for install, verification, and tracking. The Claude Code steps below apply to people running Claude Code, including inside Cursor.
+
 ## Install (participants)
 
 ```
