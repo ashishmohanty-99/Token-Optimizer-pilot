@@ -137,5 +137,103 @@ class GuardTests(unittest.TestCase):
         self.assertIsNone(guard.check({"file_path": "/does/not/exist.txt"}))
 
 
+report = load(PLUGIN / "skills" / "report" / "scripts" / "report.py", "report")
+
+
+def write_transcript(path, lines):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+
+
+def assistant(mid, ts, out, read=0, sid="s1", blocks=None):
+    return {"type": "assistant", "sessionId": sid, "timestamp": ts, "cwd": "/p",
+            "message": {"id": mid, "model": "m", "content": blocks or [],
+                        "usage": {"input_tokens": 10, "cache_read_input_tokens": read,
+                                  "cache_creation_input_tokens": 100, "output_tokens": out}}}
+
+
+class ReportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.proj = Path(self.tmp.name) / "projects"
+        self.ledger_dir = Path(self.tmp.name) / "opt"
+        import os
+        self._old = os.environ.get("TOKEN_OPT_HOME")
+        os.environ["TOKEN_OPT_HOME"] = str(self.ledger_dir)
+        self.addCleanup(lambda: os.environ.pop("TOKEN_OPT_HOME", None) if self._old is None
+                        else os.environ.__setitem__("TOKEN_OPT_HOME", self._old))
+
+    def run_report(self, *extra):
+        args = report_args(self.proj, *extra)
+        return report.build(args)
+
+    def test_dedupes_streamed_messages_and_totals(self):
+        tool = [{"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/a.py"}}]
+        write_transcript(self.proj / "p" / "s1.jsonl", [
+            assistant("m1", "2026-12-01T00:00:00Z", 5, blocks=tool),
+            assistant("m1", "2026-12-01T00:00:01Z", 50, blocks=tool),
+            {"type": "user", "sessionId": "s1", "timestamp": "2026-12-01T00:00:02Z",
+             "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x" * 4000}]}},
+            assistant("m2", "2026-12-01T00:00:03Z", 20, read=1000, blocks=[
+                {"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": "/a.py"}}]),
+        ])
+        r = self.run_report()
+        self.assertEqual(r["totals"]["calls"], 2)
+        self.assertEqual(r["totals"]["output"], 70)
+        self.assertEqual(r["totals"]["read"], 1000)
+        self.assertEqual(r["tools"][0][0], "Read")
+        self.assertEqual(r["tools"][0][2], 1000)
+        self.assertEqual(r["repeated_reads"][0][1], 2)
+
+    def test_split_and_ledger(self):
+        write_transcript(self.proj / "p" / "a.jsonl", [assistant("m1", "2026-11-01T00:00:00Z", 10, sid="a")])
+        write_transcript(self.proj / "p" / "b.jsonl", [assistant("m2", "2026-12-02T00:00:00Z", 10, sid="b")])
+        self.ledger_dir.mkdir()
+        (self.ledger_dir / "ledger.jsonl").write_text(
+            json.dumps({"ts": "2026-12-02T00:00:00Z", "kind": "guard_block", "tokens": 500}) + "\n", encoding="utf-8")
+        r = self.run_report("--split", "2026-12-01")
+        self.assertEqual(r["split"]["before"]["sessions"], 1)
+        self.assertEqual(r["split"]["after"]["sessions"], 1)
+        self.assertEqual(r["ledger"]["guard_block"]["est_tokens"], 500)
+        self.assertIn("# Token usage report", report.render(r))
+
+    def test_empty_dir_ok(self):
+        r = self.run_report()
+        self.assertEqual(r["totals"].get("calls", 0), 0)
+        report.render(r)
+
+
+def report_args(projects_dir, *extra):
+    import argparse
+    ns = argparse.Namespace(projects_dir=str(projects_dir), project=None, since=None, split=None,
+                            weights=None, top=8, json=False)
+    for i, tok in enumerate(extra):
+        if tok == "--split":
+            ns.split = extra[i + 1]
+    return ns
+
+
+class LedgerWriteTests(unittest.TestCase):
+    def test_guard_and_compare_write_ledger(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            os.environ["TOKEN_OPT_HOME"] = d
+            try:
+                big = Path(d) / "big.txt"
+                big.write_text("a" * 4000, encoding="utf-8")
+                guard.log_saving({"file_path": str(big)}, "sess")
+                a, b = Path(d) / "a.md", Path(d) / "b.md"
+                a.write_text("x" * 400, encoding="utf-8")
+                b.write_text("x" * 100, encoding="utf-8")
+                self.assertEqual(estimate.main(["--compare", "--log", str(a), str(b)]), 0)
+                rows = [json.loads(x) for x in (Path(d) / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+            finally:
+                os.environ.pop("TOKEN_OPT_HOME", None)
+        self.assertEqual([r["kind"] for r in rows], ["guard_block", "compress"])
+        self.assertEqual(rows[0]["tokens"], 1000)
+        self.assertEqual(rows[1]["tokens"], 75)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@
       "name": "token-optimizer",
       "source": "./plugins/token-optimizer",
       "description": "Audit context bloat, compress prompts and memory files, and keep Claude's responses and tool use lean.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "license": "MIT",
       "keywords": ["tokens", "cost", "context", "optimization", "prompt"]
     }

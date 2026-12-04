@@ -12,6 +12,7 @@ Design rule: the plugin must not be a source of bloat itself. Only one skill is 
 | `/token-optimizer:audit` | Manual | Scans CLAUDE.md, skills, agents, MCP servers, settings, large files; ranks fixes by estimated savings |
 | `/token-optimizer:compress <file or text>` | Manual | Rewrites a prompt, CLAUDE.md, or skill shorter with a before/after estimate; asks before overwriting |
 | `/token-optimizer:lean` | Manual | Terse-response mode for the session (output tokens cost more than input) |
+| `/token-optimizer:report` | Manual | Measured token usage from transcripts, biggest cost drivers, recorded savings, before/after comparison. See [docs/TRACKING.md](docs/TRACKING.md) |
 
 Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that blocks lockfiles, `node_modules`, build output, and huge unranged reads, plus a settings snippet with matching deny rules.
 
@@ -50,6 +51,7 @@ claude --plugin-dir ./plugins/token-optimizer
 /token-optimizer:audit --plugins        # also scan installed plugin skills
 /token-optimizer:compress CLAUDE.md
 /token-optimizer:lean
+/token-optimizer:report --since 2026-12-01
 ```
 
 Or just talk: "this session is getting expensive", "why is my context so big". The `optimize` skill picks it up.

@@ -33,3 +33,4 @@ jobs:
         run: |
           python plugins/token-optimizer/skills/audit/scripts/audit.py --cwd .
           python plugins/token-optimizer/skills/compress/scripts/estimate.py README.md
+          python plugins/token-optimizer/skills/report/scripts/report.py --projects-dir .
