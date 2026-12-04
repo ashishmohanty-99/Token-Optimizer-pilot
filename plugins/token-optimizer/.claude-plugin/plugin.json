@@ -1,0 +1,12 @@
+{
+  "name": "token-optimizer",
+  "version": "0.1.0",
+  "description": "Audit context bloat, compress prompts and memory files, and keep Claude's responses and tool use lean.",
+  "author": {
+    "name": "ashishmohanty-99"
+  },
+  "homepage": "https://github.com/ashishmohanty-99/Token-Optimizer",
+  "repository": "https://github.com/ashishmohanty-99/Token-Optimizer",
+  "license": "MIT",
+  "keywords": ["tokens", "cost", "context", "optimization", "prompt"]
+}
