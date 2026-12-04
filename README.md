@@ -19,7 +19,7 @@ Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that b
 ## Install
 
 ```
-/plugin marketplace add ashishmohanty-99/claude-token-optimizer
+/plugin marketplace add ashishmohanty-99/Token-Optimizer-pilot
 /plugin install token-optimizer@token-optimizer-marketplace
 ```
 
@@ -31,7 +31,7 @@ Commit this to the team repo's `.claude/settings.json`; members are prompted to 
 {
   "extraKnownMarketplaces": {
     "token-optimizer-marketplace": {
-      "source": { "source": "github", "repo": "ashishmohanty-99/claude-token-optimizer" }
+      "source": { "source": "github", "repo": "ashishmohanty-99/Token-Optimizer-pilot" }
     }
   },
   "enabledPlugins": { "token-optimizer@token-optimizer-marketplace": true }
