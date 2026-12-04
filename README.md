@@ -54,7 +54,7 @@ claude --plugin-dir ./plugins/token-optimizer
 
 Or just talk: "this session is getting expensive", "why is my context so big". The `optimize` skill picks it up.
 
-The scripts need Python 3.8+ (stdlib only). Without Python, `audit` falls back to a manual checklist and everything else still works.
+The scripts need Python 3.9+ (stdlib only). Without Python, `audit` falls back to a manual checklist and everything else still works.
 
 ### Optional guard hook
 
