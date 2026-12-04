@@ -20,7 +20,7 @@ from pathlib import Path
 
 DEFAULT_WEIGHTS = {"fresh": 1.0, "read": 0.1, "write5m": 1.25, "write1h": 2.0, "output": 5.0}
 CHARS_PER_TOKEN = 4
-TOOL_VERSION = "0.3.0"
+TOOL_VERSION = "0.4.0"
 
 
 def claude_dir():

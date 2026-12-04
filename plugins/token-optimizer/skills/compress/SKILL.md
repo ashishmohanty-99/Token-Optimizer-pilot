@@ -7,7 +7,7 @@ argument-hint: "<file path, or paste the text>"
 
 # Compress
 
-Input: `$ARGUMENTS` is a file path or the text itself. If empty, ask for one.
+Input: `$ARGUMENTS` is a file path or the text itself. If empty, ask for one. (`${CLAUDE_SKILL_DIR}` below is this skill's folder; if it appears unexpanded, e.g. in Cursor, use the folder containing this SKILL.md. Cursor rules and `AGENTS.md` compress the same way as CLAUDE.md.)
 
 ## Procedure
 

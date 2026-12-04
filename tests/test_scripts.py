@@ -259,6 +259,77 @@ class SummaryAndAggregateTests(unittest.TestCase):
             self.assertEqual(aggregate.main([str(bad)]), 1)
 
 
+usage_compare = load(PLUGIN / "skills" / "report" / "scripts" / "usage_compare.py", "usage_compare")
+
+
+class CursorAuditTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.cwd, self.home = base / "p", base / "h"
+        (self.cwd / ".cursor" / "rules").mkdir(parents=True)
+        self.home.mkdir()
+
+    def test_always_apply_rules_counted_and_flagged(self):
+        r = self.cwd / ".cursor" / "rules"
+        (r / "big.mdc").write_text("---\nalwaysApply: true\n---\n" + "x" * 8000, encoding="utf-8")
+        (r / "scoped.mdc").write_text("---\ndescription: use for tests\nglobs: **/*.py\n---\n" + "y" * 8000, encoding="utf-8")
+        rep = audit.run(self.cwd, self.home, False)
+        flagged = [f for f in rep.findings if f["area"] == "cursor-rule"]
+        self.assertEqual([f["severity"] for f in flagged], ["medium"])  # one 2,000-token always rule
+        self.assertLess(rep.totals["memory"], 2100)  # scoped rule counts only its short description
+        self.assertGreater(rep.totals["memory"], 1999)
+        (r / "second.mdc").write_text("---\nalwaysApply: true\n---\n" + "z" * 6000, encoding="utf-8")
+        rep = audit.run(self.cwd, self.home, False)
+        self.assertTrue(any(f["severity"] == "high" for f in rep.findings if f["area"] == "cursor-rule"))
+
+    def test_agents_md_and_cursor_mcp_seen(self):
+        (self.cwd / "AGENTS.md").write_text("rule\n" * 3000, encoding="utf-8")
+        servers = {"s%d" % i: {"command": "x"} for i in range(5)}
+        (self.cwd / ".cursor" / "mcp.json").write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        rep = audit.run(self.cwd, self.home, False)
+        areas = {f["area"] for f in rep.findings}
+        self.assertIn("memory", areas)
+        self.assertIn("mcp", areas)
+
+
+class UsageCompareTests(unittest.TestCase):
+    def make_csv(self, tmp):
+        p = Path(tmp) / "u.csv"
+        rows = ["Email,Date,In,Out,Reqs"]
+        for d in range(1, 5):
+            rows.append("a@x.com,2026-11-0%d,\"1,000\",1000,10" % d)
+            rows.append("a@x.com,2026-12-0%d,500,500,10" % d)
+            rows.append("b@x.com,2026-11-0%d,100,100,1" % d)
+        p.write_text("\n".join(rows), encoding="utf-8")
+        return p
+
+    def args(self, csv_path, requests=True, split="2026-12-01"):
+        import argparse
+        return argparse.Namespace(csv=str(csv_path), user_col="Email", date_col="Date", tokens_col=["In", "Out"],
+                                  requests_col="Reqs" if requests else None, split=split, min_days=3,
+                                  anonymize=True, json=False)
+
+    def test_per_request_change_and_insufficient_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.args(self.make_csv(tmp))
+            rows, s = usage_compare.analyze(usage_compare.load(a), a)
+        by = {r["user"]: r for r in rows}
+        self.assertAlmostEqual(by["U1"]["change_pct"], -50.0)
+        self.assertIsNone(by["U2"]["change_pct"])
+        self.assertEqual(s["with_enough_data"], 1)
+        self.assertEqual(s["metric"], "tokens_per_request")
+        self.assertNotIn("a@x.com", usage_compare.render(rows, s))
+
+    def test_missing_column_reports_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self.args(self.make_csv(tmp))
+            a.user_col = "Nope"
+            with self.assertRaises(ValueError):
+                usage_compare.load(a)
+
+
 class LedgerWriteTests(unittest.TestCase):
     def test_guard_and_compare_write_ledger(self):
         import os

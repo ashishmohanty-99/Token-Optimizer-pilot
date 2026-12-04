@@ -13,7 +13,9 @@ argument-hint: "[--plugins] [--json]"
 python3 "${CLAUDE_SKILL_DIR}/scripts/audit.py" --cwd . $ARGUMENTS
 ```
 
-2. If Python is unavailable, do the manual checklist at the end of `../optimize/references/levers.md` instead, using `/context`, `wc -l`, and `/mcp`.
+`${CLAUDE_SKILL_DIR}` is this skill's folder and `$ARGUMENTS` the user's flags. If they appear unexpanded (for example in Cursor), use the folder that contains this SKILL.md and any flags the user gave. The scanner understands Claude Code (CLAUDE.md, `.claude/`) and Cursor (AGENTS.md, `.cursor/rules`, `.cursor/mcp.json`, `.cursor/skills`) setups.
+
+2. If Python is unavailable, do the manual checklist at the end of `../optimize/references/levers.md` instead, using the tool's own context view (Claude Code `/context`, `/mcp`) and `wc -l`.
 
 3. Report, in this order and nothing more:
    - Always-loaded token estimate (memory + skill/agent descriptions) and the largest contributors.

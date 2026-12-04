@@ -13,6 +13,10 @@ argument-hint: "[--project TEXT] [--since YYYY-MM-DD] [--split YYYY-MM-DD]"
 python3 "${CLAUDE_SKILL_DIR}/scripts/report.py" $ARGUMENTS
 ```
 
+`${CLAUDE_SKILL_DIR}` is this skill's folder and `$ARGUMENTS` the user's flags; if unexpanded (for example in Cursor), use the folder containing this SKILL.md.
+
+**Cursor or other tools (no transcripts):** `report.py` only reads Claude Code transcripts. For Cursor, take the usage export from the team dashboard and run `scripts/usage_compare.py` (see docs/PILOT.md), which compares per-user usage before and after a date from any CSV.
+
 2. Summarize in at most 6 bullets, ranked by impact:
    - Biggest cost driver. Cache reads dominating with a huge peak context means long history: recommend `/clear` or `/compact` between tasks.
    - Sessions with the highest weighted units and why (peak context, call count).

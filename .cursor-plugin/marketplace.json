@@ -1,0 +1,16 @@
+{
+  "name": "token-optimizer-marketplace",
+  "owner": {
+    "name": "ashishmohanty-99"
+  },
+  "metadata": {
+    "description": "Skills that cut unnecessary token usage when working with Claude models."
+  },
+  "plugins": [
+    {
+      "name": "token-optimizer",
+      "source": "plugins/token-optimizer",
+      "description": "Audit context bloat, compress prompts and rules, and keep agent responses and tool use lean."
+    }
+  ]
+}

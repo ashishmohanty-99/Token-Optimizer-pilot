@@ -1,0 +1,16 @@
+{
+  "name": "token-optimizer",
+  "displayName": "Token Optimizer",
+  "version": "0.4.0",
+  "description": "Audit context bloat, compress prompts and rules, and keep agent responses and tool use lean.",
+  "author": {
+    "name": "ashishmohanty-99"
+  },
+  "homepage": "https://github.com/ashishmohanty-99/Token-Optimizer-pilot",
+  "repository": "https://github.com/ashishmohanty-99/Token-Optimizer-pilot",
+  "license": "MIT",
+  "keywords": ["tokens", "cost", "context", "optimization", "prompt"],
+  "category": "utilities",
+  "tags": ["tokens", "cost", "context"],
+  "skills": "./skills/"
+}

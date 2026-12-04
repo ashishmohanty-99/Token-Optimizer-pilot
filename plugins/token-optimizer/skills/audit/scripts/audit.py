@@ -95,6 +95,8 @@ def scan_memory(cwd, home, rep):
         cwd / "CLAUDE.local.md",
         cwd / ".claude" / "CLAUDE.md",
         home / ".claude" / "CLAUDE.md",
+        cwd / "AGENTS.md",
+        cwd / ".cursorrules",
     ]
     seen = set()
     for path in candidates:
@@ -124,6 +126,30 @@ def scan_memory(cwd, home, rep):
                     "Loaded every session: %d lines, ~%d tokens." % (lines, total),
                     "Trim to under ~200 lines. Remove what Claude infers from code; move rarely-needed "
                     "detail to an on-demand skill. Try /token-optimizer:compress.")
+
+
+def scan_cursor_rules(cwd, rep):
+    """Cursor project rules: alwaysApply rules cost full size on every request; others cost their description."""
+    d = cwd / ".cursor" / "rules"
+    if not d.is_dir():
+        return
+    always_total = 0
+    for p in sorted(list(d.glob("*.mdc")) + list(d.glob("*.md"))):
+        fm, body = parse_frontmatter(read(p))
+        if fm.get("alwaysApply", "").lower() == "true":
+            tokens = est(body)
+            always_total += tokens
+            rep.totals["memory"] += tokens
+            if tokens > 1500:
+                rep.add("medium", "cursor-rule", p, tokens,
+                        "alwaysApply rule is ~%d tokens, sent with every request." % tokens,
+                        "Shorten it, or switch to a glob-scoped or agent-requested rule so it loads only when relevant.")
+        else:
+            rep.totals["memory"] += est(fm.get("description", ""))
+    if always_total > 3000:
+        rep.add("high", "cursor-rule", d, always_total,
+                "alwaysApply rules total ~%d tokens on every request." % always_total,
+                "Keep always-on rules under ~1,500 tokens combined; scope the rest by glob or description.")
 
 
 def scan_skills(base, label, rep, recursive=False):
@@ -178,6 +204,9 @@ def scan_mcp(cwd, home, rep):
     servers = []
     for k in (load_json(cwd / ".mcp.json").get("mcpServers") or {}):
         servers.append("project:%s" % k)
+    for label, cfg in (("cursor-project", cwd / ".cursor" / "mcp.json"), ("cursor-user", home / ".cursor" / "mcp.json")):
+        for k in (load_json(cfg).get("mcpServers") or {}):
+            servers.append("%s:%s" % (label, k))
     user = load_json(home / ".claude.json")
     for k in (user.get("mcpServers") or {}):
         servers.append("user:%s" % k)
@@ -249,6 +278,9 @@ def run(cwd, home, plugins):
     scan_memory(cwd, home, rep)
     scan_skills(cwd / ".claude" / "skills", "project", rep)
     scan_skills(home / ".claude" / "skills", "user", rep)
+    scan_skills(cwd / ".cursor" / "skills", "cursor-project", rep)
+    scan_skills(home / ".cursor" / "skills", "cursor-user", rep)
+    scan_cursor_rules(cwd, rep)
     if plugins:
         scan_skills(home / ".claude" / "plugins", "plugin", rep, recursive=True)
     scan_agents(cwd / ".claude" / "agents", rep)
