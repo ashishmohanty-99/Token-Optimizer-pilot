@@ -56,4 +56,4 @@ In a Claude Code session or a Cursor agent chat:
 
 ## Who to ask
 
-Pilot lead: <name and channel>. Bugs: https://github.com/ashishmohanty-99/Token-Optimizer-pilot/issues
+Pilot lead: Ashish Mohanty. Channel: Token Optimization. Bugs: https://github.com/ashishmohanty-99/Token-Optimizer-pilot/issues
