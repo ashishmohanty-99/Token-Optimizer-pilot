@@ -14,16 +14,14 @@ Design rule: the plugin must not be a source of bloat itself. Only one skill is 
 | `/token-optimizer:lean` | Manual | Terse-response mode for the session (output tokens cost more than input) |
 | `/token-optimizer:report` | Manual | Measured token usage from transcripts, biggest cost drivers, recorded savings, before/after comparison. See [docs/TRACKING.md](docs/TRACKING.md) |
 
-Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that blocks lockfiles, `node_modules`, build output, and huge unranged reads, plus a settings snippet with matching deny rules.
+Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that blocks lockfiles, `node_modules`, minified files, and huge unranged reads, plus a settings snippet with matching deny rules.
 
 ## Install
 
 ```
-/plugin marketplace add ashishmohanty-99/Token-Optimizer
+/plugin marketplace add ashishmohanty-99/claude-token-optimizer
 /plugin install token-optimizer@token-optimizer-marketplace
 ```
-
-Requires Git 2.42+ on each machine, because this repository uses SHA-256 object format.
 
 ### Roll out to a team
 
@@ -33,7 +31,7 @@ Commit this to the team repo's `.claude/settings.json`; members are prompted to 
 {
   "extraKnownMarketplaces": {
     "token-optimizer-marketplace": {
-      "source": { "source": "github", "repo": "ashishmohanty-99/Token-Optimizer" }
+      "source": { "source": "github", "repo": "ashishmohanty-99/claude-token-optimizer" }
     }
   },
   "enabledPlugins": { "token-optimizer@token-optimizer-marketplace": true }

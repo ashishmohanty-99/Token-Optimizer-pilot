@@ -21,11 +21,11 @@ Find out, with measured numbers, whether the plugin reduces token use without hu
 ## Install (participants)
 
 ```
-/plugin marketplace add ashishmohanty-99/Token-Optimizer
+/plugin marketplace add ashishmohanty-99/claude-token-optimizer
 /plugin install token-optimizer@token-optimizer-marketplace
 ```
 
-Requirements: Claude Code, Git 2.42 or newer (older Git cannot clone a SHA-256 repository), Python 3.9+ for the scripts (optional; the skills degrade to a manual checklist without it).
+Requirements: Claude Code, Git, Python 3.9+ for the scripts (optional; the skills degrade to a manual checklist without it).
 
 Install problems go in a feedback issue. Do not work around them silently; install failures are pilot data.
 
@@ -79,4 +79,4 @@ If criteria 2 or 3 fail but 1, 4, 5 hold: extend the pilot 2 weeks and focus on 
 
 ## Announcement template
 
-> We are rolling out the token-optimizer plugin for Claude Code. It helps you see where your tokens go and cuts waste: `/token-optimizer:audit` (one-time health check), `/token-optimizer:report` (your usage), `/token-optimizer:lean` (short answers). Install: `/plugin marketplace add ashishmohanty-99/Token-Optimizer` then `/plugin install token-optimizer@token-optimizer-marketplace`. Everything runs locally; nothing is uploaded. The biggest single saving is free: use `/clear` when you switch tasks. Questions and bugs: <channel / issue link>.
+> We are rolling out the token-optimizer plugin for Claude Code. It helps you see where your tokens go and cuts waste: `/token-optimizer:audit` (one-time health check), `/token-optimizer:report` (your usage), `/token-optimizer:lean` (short answers). Install: `/plugin marketplace add ashishmohanty-99/claude-token-optimizer` then `/plugin install token-optimizer@token-optimizer-marketplace`. Everything runs locally; nothing is uploaded. The biggest single saving is free: use `/clear` when you switch tasks. Questions and bugs: <channel / issue link>.

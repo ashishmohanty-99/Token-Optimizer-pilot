@@ -5,8 +5,8 @@
   "author": {
     "name": "ashishmohanty-99"
   },
-  "homepage": "https://github.com/ashishmohanty-99/Token-Optimizer",
-  "repository": "https://github.com/ashishmohanty-99/Token-Optimizer",
+  "homepage": "https://github.com/ashishmohanty-99/claude-token-optimizer",
+  "repository": "https://github.com/ashishmohanty-99/claude-token-optimizer",
   "license": "MIT",
   "keywords": ["tokens", "cost", "context", "optimization", "prompt"]
 }

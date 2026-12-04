@@ -14,14 +14,7 @@ jobs:
         os: [ubuntu-24.04, windows-latest, macos-latest]
         python: ["3.9", "3.12"]
     steps:
-      # actions/checkout assumes SHA-1 repos; this repo uses SHA-256, so use plain git.
-      - name: Checkout (SHA-256 compatible)
-        shell: bash
-        run: |
-          git init --object-format=sha256 .
-          git remote add origin "https://github.com/${{ github.repository }}.git"
-          git fetch --depth=1 origin "${{ github.event.pull_request.head.sha || github.sha }}"
-          git checkout --detach FETCH_HEAD
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
