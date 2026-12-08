@@ -1,20 +1,40 @@
-# claude-token-optimizer
+# token-optimizer
 
-A Claude Code plugin that cuts unnecessary token use: it audits context bloat, compresses prompts and memory files, and keeps Claude's tool use and responses lean.
+Cuts unnecessary token use in AI coding agents. One host-neutral core with thin adapters: it works automatically in Claude Code and Cursor, and gives every other agent the same working rules through `AGENTS.md`. It also audits context bloat, compresses prompts and memory files, and reports what it saved.
 
-Design rule: the plugin must not be a source of bloat itself. Only one skill is auto-loaded (roughly 60 tokens of description). The rest are manual and cost nothing until you run them.
+Design rule: the plugin must not be a source of bloat itself. Its always-on cost is about 110 tokens of working rules per session plus one skill description (roughly 60 tokens). The other skills are manual and cost nothing until you run them.
 
-## What you get
+## What happens automatically
+
+No setup and no commands. The same decisions run everywhere (`hooks/auto.py`); each tool gets the strongest form of each one that it allows a hook to take:
+
+| Saving | Claude Code | Cursor | Any other agent |
+|---|---|---|---|
+| Six working rules (search before reading, read ranges, bound output, batch lookups, minimal diffs, no recap) | injected at session and subagent start | always-on rule file | `AGENTS.md` block |
+| Lockfiles, `node_modules`, `.git`, minified files, source maps | read blocked | read blocked | rule only |
+| Unranged read of a file over 48 KB | cut to the first 400 lines, model told how to get the rest | blocked once with guidance to search or read a range | rule only |
+| Identical re-read of an unchanged file | blocked once | blocked once | rule only |
+| Shell output over about 3k tokens | trimmed to head and tail | measured, model told to bound similar commands | rule only |
+| Large context | model suggests `/clear` or `/compact` past 120k tokens | message when the chat is compacted | rule only |
+| Activity log for `report` | yes | yes | no |
+
+"Blocked once" means repeating the same call goes through, so the agent is never stuck. The differences are limits of each tool's hook interface, not of this plugin: Cursor hooks cannot rewrite a read or replace shell output, and a tool with no hooks can only be given rules, which are advice to the model and not enforced.
+
+Every hook action is logged locally and shown by the report skill under "What the plugin did". Needs Python 3.9+ (and, for Claude Code on Windows, Git Bash); without it the hooks do nothing and the session is unaffected. Each hooked tool call starts Python once, which adds a fraction of a second (more on machines with slow process startup).
+
+Switches (environment variables): `TOKEN_OPT_DISABLE=1` off, `TOKEN_OPT_MODE=observe` log only, `TOKEN_OPT_CAP_BYTES`, `TOKEN_OPT_CAP_LINES`, `TOKEN_OPT_BASH_MAX`, `TOKEN_OPT_CTX_NUDGE` thresholds, `TOKEN_GUARD_BLOCK_DIRS="dist,build"` extra blocked folders.
+
+## Skills
 
 | Skill | Trigger | What it does |
 |---|---|---|
-| `optimize` | Automatic, when tokens, cost, context size, or large reads come up | Diagnoses the dominant cost, applies token-frugal working rules (narrow reads, bounded output, subagents for noisy work), tells you which `/clear` / `/compact` / `/mcp` action helps |
+| `optimize` | Automatic, when tokens, cost, context size, or large reads come up | Diagnoses the dominant cost and tells you which `/clear` / `/compact` / `/mcp` action helps |
 | `/token-optimizer:audit` | Manual | Scans CLAUDE.md, skills, agents, MCP servers, settings, large files; ranks fixes by estimated savings |
 | `/token-optimizer:compress <file or text>` | Manual | Rewrites a prompt, CLAUDE.md, or skill shorter with a before/after estimate; asks before overwriting |
 | `/token-optimizer:lean` | Manual | Terse-response mode for the session (output tokens cost more than input) |
-| `/token-optimizer:report` | Manual | Measured token usage from transcripts, biggest cost drivers, recorded savings, before/after comparison. See [docs/TRACKING.md](docs/TRACKING.md) |
+| `/token-optimizer:report` | Manual | Measured token usage from transcripts, biggest cost drivers, what the plugin did and saved, before/after comparison. See [docs/TRACKING.md](docs/TRACKING.md) |
 
-Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that blocks lockfiles, `node_modules`, minified files, and huge unranged reads, plus a settings snippet with matching deny rules.
+Optional extra in `plugins/token-optimizer/extras/`: a Claude Code settings snippet with hard deny rules.
 
 ## Install
 
@@ -22,6 +42,15 @@ Optional extras in `plugins/token-optimizer/extras/`: a `Read` guard hook that b
 /plugin marketplace add ashishmohanty-99/Token-Optimizer-pilot
 /plugin install token-optimizer@token-optimizer-marketplace
 ```
+
+### Any tool, without a marketplace
+
+```
+git clone https://github.com/ashishmohanty-99/Token-Optimizer-pilot
+python Token-Optimizer-pilot/install.py --project <your project folder>
+```
+
+The installer detects what is on the machine and sets up each tool: Cursor (user-level hooks in `~/.cursor/hooks.json`, skills, project rule file), Claude Code when the plugin is not installed (hooks in `~/.claude/settings.json`, skills), and an `AGENTS.md` rules block in the project for everything else (Codex, Copilot, Gemini CLI, Windsurf, Zed and other agents that read `AGENTS.md`). Pick one with `--host cursor|claude|agents`; undo with `--uninstall`. It is safe to re-run and keeps your existing hooks and `AGENTS.md` content. Use the marketplace or the installer for a given tool, not both.
 
 ### Roll out to a team
 
@@ -60,21 +89,27 @@ The scripts need Python 3.9+ (stdlib only). Without Python, `audit` falls back t
 
 ### Cursor
 
-The repo also carries `.cursor-plugin/` manifests. Import `https://github.com/ashishmohanty-99/Token-Optimizer-pilot` as a team marketplace (admin) or copy the skill folders into `.cursor/skills/`. See [docs/CURSOR.md](docs/CURSOR.md). Not yet confirmed in a live Cursor install; the pilot does that.
+The repo also carries `.cursor-plugin/` manifests with Cursor-format hooks and an always-on rule. Import `https://github.com/ashishmohanty-99/Token-Optimizer-pilot` as a team marketplace (admin), or run `install.py` per person. See [docs/CURSOR.md](docs/CURSOR.md). Built from Cursor's hook documentation and tested against its payload format, but not yet confirmed in a live Cursor install; the pilot does that.
 
 ### Piloting with a team
 
 See [docs/PILOT.md](docs/PILOT.md): timeline, privacy-safe summary export, team aggregation, go/no-go criteria, rollback, and the organization rollout steps.
 
-### Optional guard hook
+### Upgrading from 0.4
 
-1. Copy `plugins/token-optimizer/extras/guard_read.py` to `.claude/hooks/`.
-2. Merge `extras/settings-snippet.json` into `.claude/settings.json` (use `python` instead of `python3` on Windows if needed).
-3. Override when needed: `TOKEN_GUARD_DISABLE=1`, or raise `TOKEN_GUARD_MAX_BYTES`. By default it blocks only `node_modules`, `.git`, `__pycache__`, lockfiles, minified files, source maps, and huge unranged reads. Add more with `TOKEN_GUARD_BLOCK_DIRS="dist,build"`.
+```
+/plugin marketplace update token-optimizer-marketplace
+/plugin update token-optimizer@token-optimizer-marketplace
+```
+
+Start a new session. If you installed the old optional guard by hand (`.claude/hooks/guard_read.py` plus a hook block in `.claude/settings.json`), remove both: the plugin now does this itself.
+
 ## Honest limits
 
 - Token counts are estimates (about 4 characters per token). Confirm with `/context`.
-- A plugin cannot change what Claude Code sends or what the model bills. It changes what ends up in context and how Claude behaves. The biggest wins come from habits: `/clear` between tasks, disabling unused MCP servers, a short CLAUDE.md.
+- A plugin cannot change what the model bills per token. It changes what ends up in context and how Claude behaves. The automatic hooks cover reads, command output and working style; they do not clear history or disable MCP servers for you. The biggest wins still come from habits: `/clear` between tasks, disabling unused MCP servers, a short CLAUDE.md.
+- Savings in the ledger are estimates. Enforcement needs a tool with hooks (Claude Code, Cursor); other agents get the rules only.
+- The report skill's exact usage numbers come from Claude Code transcripts. In other tools it shows the plugin's activity log only; use `usage_compare.py` with the tool's usage export for before/after.
 - `lean` mode lowers output length; it will not help if input context is the problem. Run `audit` first.
 - The scripts are covered by unit tests that run in CI (`.github/workflows/ci.yml`) on Linux, macOS, and Windows.
 
@@ -84,8 +119,14 @@ See [docs/PILOT.md](docs/PILOT.md): timeline, privacy-safe summary export, team 
 .claude-plugin/marketplace.json        marketplace catalog
 plugins/token-optimizer/
   .claude-plugin/plugin.json
-  skills/{optimize,audit,compress,lean}/
-  extras/                              optional hook + settings snippet
+  .cursor-plugin/plugin.json
+  hooks/auto.py                        host-neutral core + Claude Code and Cursor adapters
+  hooks/hooks.json                     Claude Code hook registration
+  hooks/cursor-hooks.json, run.cmd     Cursor hook registration and cross-shell launcher
+  rules/token-frugal.mdc               always-on rule for Cursor
+  skills/{optimize,audit,compress,lean,report}/
+  extras/                              optional deny rules
+install.py                             installer for any tool (Cursor, Claude Code, AGENTS.md)
 scripts/validate.py                    structure checks
 tests/                                 unit tests
 ```

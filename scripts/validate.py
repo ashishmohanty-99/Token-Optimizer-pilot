@@ -54,6 +54,12 @@ def main():
                      % (plugin.get("name"), manifest.get("name")))
             if manifest and manifest.get("version") != plugin.get("version"):
                 fail(errors, "version mismatch between marketplace.json and plugin.json")
+            hooks = check_json(src / "hooks" / "hooks.json", errors)
+            if hooks is not None:
+                if not isinstance(hooks.get("hooks"), dict) or not hooks["hooks"]:
+                    fail(errors, "hooks.json needs a non-empty top-level 'hooks' object")
+                elif not (src / "hooks" / "auto.py").is_file():
+                    fail(errors, "hooks/auto.py missing")
             skills = sorted((src / "skills").glob("*/SKILL.md"))
             if not skills:
                 fail(errors, "no skills found under %s/skills" % src.name)
@@ -83,6 +89,12 @@ def main():
                     fail(errors, "cursor plugin name mismatch for %s" % plugin.get("source"))
                 if ref and manifest.get("version") != ref.get("version"):
                     fail(errors, "cursor plugin.json version differs from marketplace.json version")
+                for key in ("hooks", "rules"):
+                    if key in manifest and not (src / str(manifest[key])).exists():
+                        fail(errors, "cursor plugin '%s' path not found: %s" % (key, manifest[key]))
+                chooks = check_json(src / str(manifest.get("hooks", "hooks/cursor-hooks.json")), errors)
+                if chooks is not None and chooks.get("version") != 1:
+                    fail(errors, "cursor hooks config needs \"version\": 1")
                 skills_dir = src / str(manifest.get("skills", "")).lstrip("./")
                 if not skills_dir.is_dir():
                     fail(errors, "cursor plugin 'skills' path not found: %s" % manifest.get("skills"))

@@ -1,0 +1,10 @@
+{
+  "description": "Automatic token saving: working rules at session start, read guards, long-output trimming, context-size hints.",
+  "hooks": {
+    "SessionStart": [ { "hooks": [ { "type": "command", "shell": "bash", "timeout": 10, "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || true" } ] } ],
+    "SubagentStart": [ { "hooks": [ { "type": "command", "shell": "bash", "timeout": 10, "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || true" } ] } ],
+    "UserPromptSubmit": [ { "hooks": [ { "type": "command", "shell": "bash", "timeout": 10, "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || true" } ] } ],
+    "PreToolUse": [ { "matcher": "Read|Skill", "hooks": [ { "type": "command", "shell": "bash", "timeout": 10, "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || true" } ] } ],
+    "PostToolUse": [ { "matcher": "Bash", "hooks": [ { "type": "command", "shell": "bash", "timeout": 10, "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/auto.py\" 2>/dev/null || true" } ] } ]
+  }
+}

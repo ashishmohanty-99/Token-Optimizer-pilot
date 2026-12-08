@@ -2,12 +2,13 @@
 
 ## What it is
 
-A small add-on for Claude Code and Cursor that helps you use fewer AI tokens without losing quality. It shows what is wasting tokens, shortens bloated rules and prompts, and can make answers shorter. Everything runs on your own computer. Nothing is uploaded.
+A small add-on for Claude Code and Cursor that helps you use fewer AI tokens without losing quality. It works automatically from the moment you install it, in Claude Code and in Cursor: it gives the agent lean working rules, blocks or shortens wasteful file reads, deals with very long command output, and tells you when a chat has grown large enough to start a new one. Other AI coding tools get the same working rules through an `AGENTS.md` file. It can also show what is wasting tokens, shorten bloated rules and prompts, and make answers shorter. Everything runs on your own computer. Nothing is uploaded.
 
 ## What you need
 
 - Claude Code or Cursor, with a Claude model (your team plan, or your own Anthropic API key)
-- Python 3.9 or newer (optional: without it you still get the tips, but not the scan)
+- Python 3.9 or newer (needed for the automatic part and the scan; without it you only get the tips)
+- Windows: Git for Windows (Claude Code uses its Git Bash to run the plugin's hooks)
 
 ## Install
 
@@ -20,12 +21,18 @@ A small add-on for Claude Code and Cursor that helps you use fewer AI tokens wit
 
 Start a new session. Check it works by typing `/token-optimizer:audit`.
 
+Already installed before version 0.5? Type `/plugin marketplace update token-optimizer-marketplace`, then `/plugin update token-optimizer@token-optimizer-marketplace`, and start a new session. The older version did nothing on its own.
+
+After a day of normal work, type `/token-optimizer:report`. It should say "Active in N sessions". If it says the hooks are not running, tell the pilot lead.
+
 **Cursor, from the team marketplace:** your Cursor admin imports `https://github.com/ashishmohanty-99/Token-Optimizer-pilot` under Dashboard, Settings, Plugins, Team Marketplaces, Import. Then install `token-optimizer` from the plugin list. (This admin route is the one step not yet confirmed; if it does not work, use the manual way below.)
 
-**Cursor, manual way (works for one person, about 2 minutes):**
+**Cursor, or any other tool, with the installer (works for one person, about 2 minutes):**
 1. On GitHub open the repository, click Code, Download ZIP, and unzip it.
-2. Copy the five folders `optimize`, `audit`, `compress`, `lean`, `report` from `plugins/token-optimizer/skills/` into `C:\Users\<you>\.cursor\skills\` (Windows) or `~/.cursor/skills/` (Mac/Linux). Create the `skills` folder if it is missing.
-3. Close Cursor completely and reopen it.
+2. Open a terminal in the unzipped folder and run `python install.py --project <path to your project>`. It finds Cursor and Claude Code on your machine and sets up each one, and adds the working rules to `AGENTS.md` in your project for any other AI tool.
+3. Close the tool completely and reopen it.
+
+To remove it later: `python install.py --project <path to your project> --uninstall`.
 
 ## Try these three things (10 minutes)
 
@@ -51,8 +58,10 @@ In a Claude Code session or a Cursor agent chat:
 
 - Token counts are estimates (about 4 characters per token). Treat them as a guide, not an invoice.
 - Savings are measured by comparing before and after. Different work in different weeks changes the numbers, so we look at the team as a whole, not at individuals.
+- You may see the agent told that a read was blocked or shortened by token-optimizer. That is the plugin working; the agent then reads just the part it needs.
+- To switch the automatic part off, set the environment variable `TOKEN_OPT_DISABLE=1`.
 - If something breaks or an answer gets worse, say so in the feedback issue straight away. That is useful pilot data.
-- To remove it: Claude Code: `/plugin uninstall token-optimizer@token-optimizer-marketplace`. Cursor: delete the five folders from your skills folder.
+- To remove it: Claude Code: `/plugin uninstall token-optimizer@token-optimizer-marketplace`. Installer users: run it again with `--uninstall`.
 
 ## Who to ask
 

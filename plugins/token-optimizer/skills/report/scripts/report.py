@@ -20,7 +20,23 @@ from pathlib import Path
 
 DEFAULT_WEIGHTS = {"fresh": 1.0, "read": 0.1, "write5m": 1.25, "write1h": 2.0, "output": 5.0}
 CHARS_PER_TOKEN = 4
-TOOL_VERSION = "0.4.0"
+TOOL_VERSION = "0.5.0"
+# ledger kinds written by hooks/auto.py and estimate.py
+SAVING_KINDS = ("guard_block", "read_capped", "read_forced", "dup_read_blocked", "output_trimmed", "compress")
+ACTION_KINDS = ("guard_block", "read_capped", "dup_read_blocked", "output_trimmed", "large_output", "context_nudge")
+KIND_LABELS = {
+    "session": "sessions with the working rules injected",
+    "subagent": "subagents given the working rules",
+    "guard_block": "junk reads blocked (lockfiles, node_modules, minified)",
+    "read_capped": "large reads capped or redirected to a line range",
+    "read_forced": "large reads the model then insisted on (saving undone)",
+    "large_output": "long command outputs flagged to the model (host cannot trim)",
+    "dup_read_blocked": "re-reads of unchanged files stopped",
+    "output_trimmed": "long command outputs trimmed",
+    "context_nudge": "large-context hints (/clear, /compact)",
+    "skill_use": "plugin skills run",
+    "compress": "files compressed (saved again every session)",
+}
 
 
 def claude_dir():
@@ -199,6 +215,14 @@ def build(args):
         "largest_results": sorted(results, reverse=True)[:args.top],
         "repeated_reads": [[p, n, s] for (s, p), n in reads.most_common(args.top) if n > 1],
         "ledger": {k: {"events": v[0], "est_tokens": v[1]} for k, v in saved.items()},
+        "activity": {
+            "active_sessions": len({e.get("session") for e in ledger
+                                    if e.get("kind") == "session" or e.get("kind") in ACTION_KINDS}),
+            "interventions": sum(saved[k][0] for k in ACTION_KINDS if k in saved),
+            "skill_uses": saved["skill_use"][0] if "skill_use" in saved else 0,
+            "est_saved_tokens": sum(saved[k][1] for k in SAVING_KINDS if k in saved),
+            "hosts": sorted({str(e.get("host")) for e in ledger if e.get("host")}),
+        },
         "overall": window_stats(sessions),
     }
     if args.split:
@@ -218,7 +242,7 @@ def privacy_summary(r, label):
         "output_per_call": round(t.get("output", 0) / calls, 1),
         "weighted_total": round(t.get("weighted", 0), 1),
         "overall": r.get("overall"), "split": r.get("split"),
-        "ledger": r.get("ledger", {}),
+        "ledger": r.get("ledger", {}), "activity": r.get("activity", {}),
     }
 
 
@@ -253,11 +277,20 @@ def render(r):
     if r["repeated_reads"]:
         out += ["## Files read more than once in a session", ""]
         out += ["- %dx `%s` (session %s)" % (n, p, s[:8]) for p, n, s in r["repeated_reads"]] + [""]
-    out += ["## Recorded savings (this plugin's ledger, estimates)", ""]
+    act = r.get("activity") or {}
+    out += ["## What the plugin did (automatic hooks and skills; token figures are estimates)", ""]
     if r["ledger"]:
-        out += ["- %s: %d events, ~%s tokens" % (k, v["events"], fmt(v["est_tokens"])) for k, v in r["ledger"].items()]
-    else:
-        out.append("- none recorded yet")
+        out.append("Active in %d sessions%s, %d automatic interventions, about %s tokens kept out of context." % (
+            act.get("active_sessions", 0), " (%s)" % ", ".join(act["hosts"]) if act.get("hosts") else "",
+            act.get("interventions", 0), fmt(act.get("est_saved_tokens", 0))))
+        out.append("")
+        for k, v in sorted(r["ledger"].items(), key=lambda kv: -kv[1]["est_tokens"]):
+            saved = ", ~%s tokens" % fmt(v["est_tokens"]) if v["est_tokens"] and k != "large_output" else ""
+            out.append("- %s: %d%s" % (KIND_LABELS.get(k, k), v["events"], saved))
+    if not act.get("active_sessions"):
+        out += ["- No automatic activity recorded in this period: the hooks are not running. Check that the "
+                "plugin is version 0.5.0 or later (update it, or run install.py, then start a new session), "
+                "that Python 3.9+ is installed, and that TOKEN_OPT_DISABLE is not set."]
     if "split" in r:
         sp = r["split"]
         out += ["", "## Before / after %s (not a controlled experiment)" % sp["date"], "",

@@ -24,6 +24,8 @@ Details and exact commands: `references/levers.md`. Prompt rewrite patterns: `re
 
 ## 2. Rules for yourself while working
 
+Where the plugin's hooks run (Claude Code, Cursor) these are already injected or always-on and the read and output ones are enforced, so they apply even when this skill is not loaded. Elsewhere, follow them from here.
+
 - Search before reading: Grep/Glob to locate, then Read with `offset`/`limit`. Do not read whole large files "to understand".
 - Never re-read a file already in context unless it changed.
 - Independent lookups go in one parallel batch, not sequential turns.

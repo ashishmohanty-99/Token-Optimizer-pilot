@@ -26,7 +26,7 @@ Prompt caching makes repeated prefixes cheaper, but they still occupy the window
 - Test runs: quiet mode, show failures only.
 - Git: `git --no-pager log --oneline -n 15`, `git diff --stat` before `git diff`.
 - Delegate wide exploration to a subagent so only the summary enters the main context.
-- Deny reads of junk paths in settings (`permissions.deny`: `Read(./node_modules/**)`, `Read(./dist/**)`, lockfiles, `*.min.js`) or use the optional guard hook in `extras/`.
+- Deny reads of junk paths in settings (`permissions.deny`: `Read(./node_modules/**)`, `Read(./dist/**)`, lockfiles, `*.min.js`) on top of the plugin's automatic Read guard.
 
 ## 4. Prompt size
 
