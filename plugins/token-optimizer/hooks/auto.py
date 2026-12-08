@@ -273,8 +273,11 @@ def context_tokens(transcript_path, tail_bytes=400000):
 
 def core_session_start(ev, observe):
     prune_state()
+    state = load_state(ev["ctx"])
     if ev.get("source") in ("clear", "compact"):
-        save_state(ev["ctx"], {})  # earlier reads are no longer in context
+        state = {}  # earlier reads are no longer in context
+    state["started"] = True
+    save_state(ev["ctx"], state)
     log("session", 0, ev, ev.get("source") or "startup")
     if observe or ev.get("rules_elsewhere"):
         return None
@@ -550,6 +553,14 @@ def handle(payload, argv=()):
     ev = cursor_event(payload, argv) if host == "cursor" else claude_event(payload)
     if ev is None:
         return default
+    if ev["type"] != "session_start" and ev["ctx"] == ev["session"]:
+        # hosts do not always send a session-start event (a chat opened before install, a resumed
+        # chat): the first hook of any kind marks the session as one the optimizer is active in
+        state = load_state(ev["ctx"])
+        if not state.get("started"):
+            state["started"] = True
+            save_state(ev["ctx"], state)
+            log("session", 0, ev, "first hook")
     action = CORE[ev["type"]](ev, observe)
     return cursor_output(ev, action) if host == "cursor" else claude_output(ev, action)
 

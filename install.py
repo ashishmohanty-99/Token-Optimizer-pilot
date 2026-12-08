@@ -103,7 +103,11 @@ def cursor_install(home, project, out):
     cfg.setdefault("version", 1)
     hooks = cfg.setdefault("hooks", {})
     wanted = {"sessionStart": {}, "preToolUse": {"matcher": "Read"}, "postToolUse": {"matcher": "Shell"},
-              "beforeSubmitPrompt": {}, "preCompact": {}}
+              "preCompact": {}}
+    for event in list(hooks):  # drop entries of ours from events an older version registered
+        hooks[event] = [h for h in hooks[event] if not ours(h)]
+        if not hooks[event]:
+            del hooks[event]
     for event, extra in wanted.items():
         kept = [h for h in hooks.get(event, []) if not ours(h)]
         hooks[event] = kept + [dict({"command": hook_command(home), "timeout": 10}, **extra)]
