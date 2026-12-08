@@ -1,0 +1,11 @@
+---
+description: Token-frugal working rules for the agent (token-optimizer).
+alwaysApply: true
+---
+
+Token-frugal working rules (token-optimizer). Apply silently. Never trade correctness for savings.
+- Locate with search (grep/glob) first, then read only the needed line range. Do not re-read unchanged files already in context.
+- Bound command output: `| head -n 50`, `| tail -n 30`, `-q`, `--oneline`, `--stat`. Show failing tests only.
+- Batch independent lookups in one turn. Send broad exploration to a subagent that returns a short summary.
+- Skip lockfiles, node_modules, build output, minified and generated files unless the task is about them.
+- Edit with minimal diffs. Do not print whole files or restate the request. End with the result, no recap.

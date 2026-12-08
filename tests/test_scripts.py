@@ -17,7 +17,7 @@ def load(path, name):
 
 audit = load(PLUGIN / "skills" / "audit" / "scripts" / "audit.py", "audit")
 estimate = load(PLUGIN / "skills" / "compress" / "scripts" / "estimate.py", "estimate")
-guard = load(PLUGIN / "extras" / "guard_read.py", "guard_read")
+guard = load(PLUGIN / "hooks" / "auto.py", "auto")
 
 
 class EstimateTests(unittest.TestCase):
@@ -114,33 +114,26 @@ class AuditTests(unittest.TestCase):
 
 class GuardTests(unittest.TestCase):
     def test_blocks_node_modules(self):
-        self.assertIsNotNone(guard.check({"file_path": "/app/node_modules/x/index.js"}))
+        self.assertIsNotNone(guard.check("/app/node_modules/x/index.js"))
 
     def test_blocks_windows_path(self):
-        self.assertIsNotNone(guard.check({"file_path": "C:\\app\\node_modules\\x\\a.js"}))
+        self.assertIsNotNone(guard.check("C:\\app\\node_modules\\x\\a.js"))
 
     def test_dist_allowed_by_default_blocked_when_configured(self):
-        p = {"file_path": "/app/dist/bundle.js"}
+        p = "/app/dist/bundle.js"
         self.assertIsNone(guard.check(p))
         self.assertIsNotNone(guard.check(p, extra_dirs=("dist",)))
-        self.assertIsNone(guard.check({"file_path": "/app/src/build/tool.py"}))
+        self.assertIsNone(guard.check("/app/src/build/tool.py"))
 
     def test_blocks_lockfile_and_minified(self):
-        self.assertIsNotNone(guard.check({"file_path": "/app/package-lock.json"}))
-        self.assertIsNotNone(guard.check({"file_path": "/app/site.min.js"}))
+        self.assertIsNotNone(guard.check("/app/package-lock.json"))
+        self.assertIsNotNone(guard.check("/app/site.min.js"))
 
     def test_allows_normal_source(self):
-        self.assertIsNone(guard.check({"file_path": "/app/src/main.py"}))
-
-    def test_large_file_needs_range(self):
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "big.log"
-            p.write_text("a" * 1000, encoding="utf-8")
-            self.assertIsNotNone(guard.check({"file_path": str(p)}, max_bytes=500))
-            self.assertIsNone(guard.check({"file_path": str(p), "limit": 50}, max_bytes=500))
+        self.assertIsNone(guard.check("/app/src/main.py"))
 
     def test_missing_file_allowed(self):
-        self.assertIsNone(guard.check({"file_path": "/does/not/exist.txt"}))
+        self.assertIsNone(guard.check("/does/not/exist.txt"))
 
 
 report = load(PLUGIN / "skills" / "report" / "scripts" / "report.py", "report")
@@ -330,15 +323,245 @@ class UsageCompareTests(unittest.TestCase):
                 usage_compare.load(a)
 
 
+class HookTests(unittest.TestCase):
+    """End-to-end behaviour of hooks/auto.py through handle(), with an isolated ledger."""
+
+    def setUp(self):
+        import os
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.d = Path(self.tmp.name)
+        saved = {k: os.environ.get(k) for k in ("TOKEN_OPT_HOME", "TOKEN_OPT_MODE", "TOKEN_OPT_DISABLE")}
+        os.environ["TOKEN_OPT_HOME"] = str(self.d / "home")
+        os.environ.pop("TOKEN_OPT_MODE", None)
+        os.environ.pop("TOKEN_OPT_DISABLE", None)
+
+        def restore():
+            for k, v in saved.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        self.addCleanup(restore)
+
+    def ledger(self):
+        f = self.d / "home" / "ledger.jsonl"
+        return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+
+    def read(self, path, sid="s", **inp):
+        return guard.handle({"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": sid,
+                             "tool_input": dict(inp, file_path=str(path))})
+
+    def big(self, lines=3000):
+        p = self.d / "big.py"
+        p.write_text("x = 1  # some line of code\n" * lines, encoding="utf-8")
+        return p
+
+    def test_session_start_injects_rules_and_logs(self):
+        out = guard.handle({"hook_event_name": "SessionStart", "session_id": "s", "source": "startup"})
+        self.assertIn("grep", out["hookSpecificOutput"]["additionalContext"])
+        self.assertLess(len(guard.RULES), 900)  # always-on cost stays small
+        self.assertEqual(self.ledger()[0]["kind"], "session")
+
+    def test_junk_read_denied(self):
+        out = self.read("/app/node_modules/x/index.js")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(self.ledger()[0]["kind"], "guard_block")
+
+    def test_large_unranged_read_is_capped_not_blocked(self):
+        p = self.big()
+        hs = self.read(p)["hookSpecificOutput"]
+        self.assertEqual(hs["permissionDecision"], "allow")
+        self.assertEqual(hs["updatedInput"], {"file_path": str(p), "limit": guard.DEFAULT_CAP_LINES})
+        self.assertIn("first 400 lines", hs["additionalContext"])
+        row = self.ledger()[0]
+        self.assertEqual(row["kind"], "read_capped")
+        self.assertGreater(row["tokens"], 0)
+        self.assertLessEqual(row["tokens"], guard.READ_TOOL_MAX_TOKENS)
+
+    def test_ranged_small_and_non_text_reads_untouched(self):
+        p = self.big()
+        self.assertIsNone(self.read(p, offset=500, limit=100))
+        small = self.d / "small.py"
+        small.write_text("x\n" * 10, encoding="utf-8")
+        self.assertIsNone(self.read(small))
+        img = self.d / "shot.png"
+        img.write_bytes(b"\n" * 100000)
+        self.assertIsNone(self.read(img))
+        self.assertEqual(self.ledger(), [])
+
+    def test_duplicate_read_blocked_once_then_allowed(self):
+        p = self.big(300)  # under the cap, over the dedupe minimum
+        self.assertIsNone(self.read(p))
+        out = self.read(p)
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIsNone(self.read(p))  # repeating the call forces it through
+        self.assertEqual([r["kind"] for r in self.ledger()], ["dup_read_blocked"])
+
+    def test_changed_file_other_session_and_subagent_can_read_again(self):
+        import os
+        p = self.big(300)
+        self.assertIsNone(self.read(p))
+        self.assertIsNone(self.read(p, sid="other"))
+        self.assertIsNone(guard.handle({"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": "s",
+                                        "agent_id": "a1", "tool_input": {"file_path": str(p)}}))
+        p.write_text("y = 2\n" * 900, encoding="utf-8")
+        os.utime(p, ns=(1, 1))
+        self.assertIsNone(self.read(p))
+
+    def test_compact_resets_read_memory(self):
+        p = self.big(300)
+        self.assertIsNone(self.read(p))
+        guard.handle({"hook_event_name": "SessionStart", "session_id": "s", "source": "compact"})
+        self.assertIsNone(self.read(p))
+
+    def test_long_bash_output_trimmed_short_untouched(self):
+        def post(stdout):
+            return guard.handle({"hook_event_name": "PostToolUse", "tool_name": "Bash", "session_id": "s",
+                                 "tool_input": {"command": "npm test"},
+                                 "tool_response": {"stdout": stdout, "stderr": "", "interrupted": False,
+                                                   "isImage": False}})
+        self.assertIsNone(post("ok\n" * 100))
+        text = "FIRST\n" + "noise line\n" * 5000 + "LAST\n"
+        new = post(text)["hookSpecificOutput"]["updatedToolOutput"]
+        self.assertEqual(sorted(new), ["interrupted", "isImage", "stderr", "stdout"])
+        self.assertTrue(new["stdout"].startswith("FIRST\n"))
+        self.assertTrue(new["stdout"].endswith("LAST\n"))
+        self.assertIn("omitted", new["stdout"])
+        self.assertLess(len(new["stdout"]), 9000)
+        self.assertEqual(self.ledger()[0]["kind"], "output_trimmed")
+
+    def test_context_nudge_fires_once_per_growth_step(self):
+        t = self.d / "t.jsonl"
+        t.write_text(json.dumps({"type": "assistant", "message": {"usage": {
+            "input_tokens": 10, "cache_read_input_tokens": 150000, "cache_creation_input_tokens": 0}}}) + "\n",
+            encoding="utf-8")
+        p = {"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": "next", "transcript_path": str(t)}
+        self.assertIn("/clear", guard.handle(p)["hookSpecificOutput"]["additionalContext"])
+        self.assertIsNone(guard.handle(p))
+        self.assertIsNone(guard.handle(dict(p, transcript_path=str(self.d / "missing.jsonl"))))
+
+    def test_skill_use_logged(self):
+        guard.handle({"hook_event_name": "PreToolUse", "tool_name": "Skill", "session_id": "s",
+                      "tool_input": {"skill": "token-optimizer:audit"}})
+        guard.handle({"hook_event_name": "UserPromptSubmit", "session_id": "s",
+                      "prompt": "/token-optimizer:report --since 2026-12-01"})
+        self.assertEqual([(r["kind"], r["detail"]) for r in self.ledger()],
+                         [("skill_use", "audit"), ("skill_use", "report")])
+
+    def test_observe_mode_logs_but_changes_nothing(self):
+        import os
+        os.environ["TOKEN_OPT_MODE"] = "observe"
+        self.assertIsNone(guard.handle({"hook_event_name": "SessionStart", "session_id": "s"}))
+        self.assertIsNone(self.read("/app/package-lock.json"))
+        self.assertIsNone(self.read(self.big()))
+        self.assertEqual([r["kind"] for r in self.ledger()], ["session", "guard_block", "read_capped"])
+
+    def test_disabled_does_nothing(self):
+        import os
+        os.environ["TOKEN_OPT_DISABLE"] = "1"
+        self.assertIsNone(guard.handle({"hook_event_name": "SessionStart", "session_id": "s"}))
+        self.assertEqual(self.ledger(), [])
+
+    # ---- Cursor: same core, Cursor's own hook format
+
+    def cursor_read(self, path, uid=None, conv="c1", **inp):
+        return guard.handle({"hook_event_name": "preToolUse", "cursor_version": "3", "conversation_id": conv,
+                             "tool_name": "Read", "tool_use_id": uid, "tool_input": dict(inp, path=str(path))})
+
+    def test_cursor_always_answers_valid_json(self):
+        self.assertEqual(self.cursor_read(self.d / "small.py"), {"permission": "allow"})
+        self.assertEqual(guard.handle({"hook_event_name": "beforeSubmitPrompt", "cursor_version": "3",
+                                       "prompt": "hi"}), {"continue": True})
+        self.assertEqual(guard.handle({"hook_event_name": "afterFileEdit", "cursor_version": "3"}), {})
+        import os
+        os.environ["TOKEN_OPT_DISABLE"] = "1"
+        self.assertEqual(self.cursor_read("/app/package-lock.json"), {"permission": "allow"})
+
+    def test_cursor_junk_read_denied(self):
+        out = self.cursor_read("/app/node_modules/x/index.js")
+        self.assertEqual(out["permission"], "deny")
+        self.assertIn("node_modules", out["agent_message"])
+        self.assertEqual(self.ledger()[0]["host"], "cursor")
+
+    def test_cursor_big_read_redirected_once_then_forced_through(self):
+        p = self.big()
+        out = self.cursor_read(p, uid="u1")
+        self.assertEqual(out["permission"], "deny")
+        self.assertIn("line range", out["agent_message"])
+        self.assertEqual(self.cursor_read(p, uid="u2"), {"permission": "allow"})
+        rows = self.ledger()
+        self.assertEqual([r["kind"] for r in rows], ["read_capped", "read_forced"])
+        self.assertEqual(rows[0]["tokens"] + rows[1]["tokens"], 0)
+        self.assertEqual(self.cursor_read(p, uid="u3", start_line=1, end_line=50), {"permission": "allow"})
+
+    def test_same_call_from_two_hook_sources_decided_once(self):
+        p = self.big(300)
+        self.assertEqual(self.cursor_read(p, uid="same"), {"permission": "allow"})
+        self.assertEqual(self.cursor_read(p, uid="same"), {"permission": "allow"})
+        self.assertEqual(self.cursor_read(p, uid="next")["permission"], "deny")
+
+    def test_cursor_session_start_shell_output_and_compact(self):
+        start = {"hook_event_name": "sessionStart", "cursor_version": "3", "session_id": "c1"}
+        self.assertIn("grep", guard.handle(start)["additional_context"])
+        self.assertEqual(guard.handle(start, ("rules-file",)), {})
+        shell = {"hook_event_name": "postToolUse", "cursor_version": "3", "conversation_id": "c1",
+                 "tool_name": "Shell", "tool_input": {"command": "npm test"}, "tool_output": "x" * 40000}
+        self.assertIn("10000 tokens", guard.handle(shell)["additional_context"])
+        guard.handle(shell)
+        self.assertEqual(guard.handle(shell), {})  # at most two nudges per chat
+        out = guard.handle({"hook_event_name": "preCompact", "cursor_version": "3", "conversation_id": "c1",
+                            "context_tokens": 180000})
+        self.assertIn("new chat", out["user_message"])
+        guard.handle({"hook_event_name": "beforeSubmitPrompt", "cursor_version": "3", "conversation_id": "c1",
+                      "prompt": "/audit"})
+        kinds = [r["kind"] for r in self.ledger()]
+        self.assertEqual(kinds.count("large_output"), 3)
+        self.assertIn("skill_use", kinds)
+
+    def test_rule_file_and_cursor_config_match_the_core(self):
+        rule = (PLUGIN / "rules" / "token-frugal.mdc").read_text(encoding="utf-8")
+        self.assertIn("alwaysApply: true", rule)
+        for line in guard.RULES.splitlines():
+            self.assertIn(line, rule)
+        cfg = json.loads((PLUGIN / "hooks" / "cursor-hooks.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["version"], 1)
+        for hooks in cfg["hooks"].values():
+            self.assertTrue(all(h["command"].startswith("./hooks/run.cmd") for h in hooks))
+        manifest = json.loads((PLUGIN / ".cursor-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertTrue((PLUGIN / manifest["hooks"]).is_file())
+        launcher = (PLUGIN / "hooks" / "run.cmd").read_bytes()
+        self.assertTrue(launcher.startswith(b":;"))
+        self.assertNotIn(b"\r", launcher)  # CRLF would break the sh half
+
+    def test_report_shows_activity_and_flags_inactive_plugin(self):
+        args = report_args(self.d / "projects")
+        self.assertIn("hooks are not running", report.render(report.build(args)))
+        guard.handle({"hook_event_name": "SessionStart", "session_id": "s"})
+        self.read(self.big())
+        r = report.build(args)
+        self.assertEqual(r["activity"]["active_sessions"], 1)
+        self.assertEqual(r["activity"]["interventions"], 1)
+        self.assertGreater(r["activity"]["est_saved_tokens"], 0)
+        text = report.render(r)
+        self.assertIn("Active in 1 sessions", text)
+        self.assertNotIn("hooks are not running", text)
+        self.assertEqual(report.privacy_summary(r, "x")["activity"]["active_sessions"], 1)
+
+    def test_hooks_json_points_at_the_script(self):
+        cfg = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(cfg["hooks"]),
+                         ["PostToolUse", "PreToolUse", "SessionStart", "SubagentStart", "UserPromptSubmit"])
+        for groups in cfg["hooks"].values():
+            for g in groups:
+                for h in g["hooks"]:
+                    self.assertIn("${CLAUDE_PLUGIN_ROOT}/hooks/auto.py", h["command"])
+                    self.assertTrue(h["command"].endswith("|| true"))
+
+
 class LedgerWriteTests(unittest.TestCase):
-    def test_guard_and_compare_write_ledger(self):
+    def test_compare_writes_ledger(self):
         import os
         with tempfile.TemporaryDirectory() as d:
             os.environ["TOKEN_OPT_HOME"] = d
             try:
-                big = Path(d) / "big.txt"
-                big.write_text("a" * 4000, encoding="utf-8")
-                guard.log_saving({"file_path": str(big)}, "sess")
                 a, b = Path(d) / "a.md", Path(d) / "b.md"
                 a.write_text("x" * 400, encoding="utf-8")
                 b.write_text("x" * 100, encoding="utf-8")
@@ -346,9 +569,79 @@ class LedgerWriteTests(unittest.TestCase):
                 rows = [json.loads(x) for x in (Path(d) / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
             finally:
                 os.environ.pop("TOKEN_OPT_HOME", None)
-        self.assertEqual([r["kind"] for r in rows], ["guard_block", "compress"])
-        self.assertEqual(rows[0]["tokens"], 1000)
-        self.assertEqual(rows[1]["tokens"], 75)
+        self.assertEqual([r["kind"] for r in rows], ["compress"])
+        self.assertEqual(rows[0]["tokens"], 75)
+
+
+install = load(ROOT / "install.py", "install")
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name) / "home"
+        self.proj = Path(self.tmp.name) / "proj"
+        (self.home / ".cursor").mkdir(parents=True)
+        self.proj.mkdir()
+
+    def run_install(self, *args):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            return install.main(["--home", str(self.home)] + list(args))
+
+    def test_cursor_install_is_idempotent_and_keeps_other_hooks(self):
+        cfg_path = self.home / ".cursor" / "hooks.json"
+        cfg_path.write_text(json.dumps({"version": 1, "hooks": {"preToolUse": [{"command": "./mine.sh"}]}}),
+                            encoding="utf-8")
+        for _ in range(2):
+            self.assertEqual(self.run_install("--host", "cursor", "--project", str(self.proj)), 0)
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        pre = cfg["hooks"]["preToolUse"]
+        self.assertEqual(len(pre), 2)
+        self.assertEqual(pre[0], {"command": "./mine.sh"})
+        self.assertEqual(pre[1]["matcher"], "Read")
+        self.assertIn("auto.py", pre[1]["command"])
+        self.assertTrue((self.home / ".token-optimizer" / "auto.py").is_file())
+        self.assertTrue((self.home / ".cursor" / "skills" / "audit" / "SKILL.md").is_file())
+        self.assertTrue((self.proj / ".cursor" / "rules" / "token-frugal.mdc").is_file())
+        self.assertEqual(self.run_install("--host", "cursor", "--project", str(self.proj), "--uninstall"), 0)
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        self.assertEqual(cfg["hooks"], {"preToolUse": [{"command": "./mine.sh"}]})
+        self.assertFalse((self.home / ".token-optimizer").exists())
+
+    def test_claude_install_merges_settings(self):
+        import os
+        old = os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        self.addCleanup(lambda: old is not None and os.environ.__setitem__("CLAUDE_CONFIG_DIR", old))
+        settings = self.home / ".claude" / "settings.json"
+        settings.parent.mkdir()
+        settings.write_text(json.dumps({"model": "x"}), encoding="utf-8")
+        for _ in range(2):
+            self.assertEqual(self.run_install("--host", "claude"), 0)
+        cfg = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual(cfg["model"], "x")
+        self.assertEqual(len(cfg["hooks"]["PreToolUse"]), 1)
+        self.assertEqual(cfg["hooks"]["PreToolUse"][0]["matcher"], "Read|Skill")
+        self.assertEqual(self.run_install("--host", "claude", "--uninstall"), 0)
+        self.assertEqual(json.loads(settings.read_text(encoding="utf-8")), {"model": "x"})
+
+    def test_agents_md_block_added_once_and_removed_cleanly(self):
+        agents = self.proj / "AGENTS.md"
+        agents.write_text("# My project\n\nUse tabs.\n", encoding="utf-8")
+        for _ in range(2):
+            self.assertEqual(self.run_install("--host", "agents", "--project", str(self.proj)), 0)
+        text = agents.read_text(encoding="utf-8")
+        self.assertEqual(text.count(install.BEGIN), 1)
+        self.assertIn("Use tabs.", text)
+        self.assertIn(guard.RULES, text)
+        self.assertEqual(self.run_install("--host", "agents", "--project", str(self.proj), "--uninstall"), 0)
+        self.assertEqual(agents.read_text(encoding="utf-8"), "# My project\n\nUse tabs.\n")
+
+    def test_auto_detects_cursor_and_project(self):
+        self.assertEqual(install.detect(self.home, str(self.proj)), ["cursor", "agents"])
+        self.assertEqual(install.detect(self.home / "nobody", None), [])
 
 
 if __name__ == "__main__":

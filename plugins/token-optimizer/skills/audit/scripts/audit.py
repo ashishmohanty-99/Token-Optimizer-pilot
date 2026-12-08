@@ -243,7 +243,7 @@ def scan_settings(cwd, home, rep):
                 "Noise paths present with no Read deny rule: %s. Explicit reads of these are not blocked."
                 % ", ".join(uncovered),
                 'Add to permissions.deny, e.g. "Read(./node_modules/**)", "Read(./dist/**)", '
-                '"Read(./package-lock.json)". Or install the guard hook from extras/.')
+                '"Read(./package-lock.json)". The plugin Read guard already blocks node_modules and lockfiles.')
 
 
 def scan_large_files(cwd, rep):

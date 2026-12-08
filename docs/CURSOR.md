@@ -1,6 +1,6 @@
 # Using the plugin in Cursor (Claude models, including Auto)
 
-Status: the Cursor packaging follows the layout of Cursor's own plugin repository (`.cursor-plugin/` manifests, `skills/` folders with `SKILL.md`). It has **not yet been tested in a live Cursor install**. Step 5 below is how the pilot finds out. Report every deviation.
+Status: the Cursor packaging follows Cursor's plugin and hooks documentation (`.cursor-plugin/` manifest, `skills/`, `rules/`, hooks config). The hook script is tested against Cursor's documented payload format through both sh and PowerShell, but it has **not yet been tested in a live Cursor install**. Step 5 below is how the pilot finds out. Report every deviation.
 
 ## What works where
 
@@ -10,7 +10,12 @@ Status: the Cursor packaging follows the layout of Cursor's own plugin repositor
 | `audit` scans CLAUDE.md, skills, MCP, settings | yes | also scans AGENTS.md, `.cursorrules`, `.cursor/rules`, `.cursor/mcp.json`, `.cursor/skills` |
 | `report` (exact tokens from transcripts) | yes | **no**: Cursor writes no transcripts |
 | Tracking | transcripts + ledger | dashboard usage export + `usage_compare.py` |
-| Read guard hook | optional | not provided |
+| Working rules, always on | injected at session start | rule file `rules/token-frugal.mdc` |
+| Junk reads blocked; identical re-reads blocked once | yes | yes |
+| Big unranged read | capped to 400 lines | blocked once with guidance (Cursor hooks cannot rewrite a read) |
+| Long shell output | trimmed | measured, model nudged (Cursor hooks cannot replace output) |
+| Large-context hint | to the model, past 120k | message at compaction |
+| Activity ledger | yes | yes |
 
 The `audit` and `compress` savings are model-independent: a shorter always-on rule or fewer MCP servers saves tokens whichever Claude model Auto selects.
 
@@ -26,19 +31,20 @@ The `audit` and `compress` savings are model-independent: a shorter always-on ru
 1. Open the plugin list in Cursor and install `token-optimizer` from the team marketplace. (Or `/add-plugin` in the agent chat, per Cursor's docs.)
 2. Open a new agent chat.
 
-**Fallback if the team marketplace is unavailable (manual, works per person)**
-1. Download the repo ZIP from GitHub and unzip.
-2. Copy the folders `plugins/token-optimizer/skills/optimize`, `audit`, `compress`, `lean`, `report` into `~/.cursor/skills/` (all projects) or `<project>/.cursor/skills/` (one project).
-3. Optional always-available habits: copy `plugins/token-optimizer/extras/cursor-token-frugal.mdc` to `<project>/.cursor/rules/`. It is agent-requested, so it costs only its one-line description until used.
+**Without the team marketplace (per person, about 2 minutes)**
+1. Download the repo ZIP from GitHub and unzip (or `git clone`).
+2. Run `python install.py --host cursor --project <your project folder>` from the unzipped folder. It adds the hooks to `~/.cursor/hooks.json` (keeping any you already have), copies the five skills to `~/.cursor/skills/`, and puts the always-on rule in `<project>/.cursor/rules/`.
+3. Start a new agent chat. Undo any time with `python install.py --host cursor --uninstall`.
 
 ## Verify (5 minutes, each participant)
 
 1. In an agent chat ask: "Run the token audit on this project." Expect the audit report, or a clear statement that Python is missing.
 2. Ask: "Compress my AGENTS.md (or a rule file) with the compress skill." Expect a before/after estimate and no file write until you agree.
-3. Note anything that failed: skill not found, script path not resolved, Python missing, skill descriptions all loading (see below).
-4. Post the result in the pilot feedback issue.
+3. Ask the agent to read a large file in full (over 48 KB). Expect it to be told to search or read a range instead; then check that `~/.claude/token-optimizer/ledger.jsonl` exists and has lines with `"host": "cursor"`. No ledger means the hooks are not running: look at the Hooks tab under Customize, and the Hooks output channel, for errors.
+4. Note anything that failed: skill not found, script path not resolved, Python missing, hooks not firing, a read that stayed blocked, skill descriptions all loading (see below).
+5. Post the result in the pilot feedback issue.
 
-Known unknowns to report back: whether manual skills (`disable-model-invocation`) stay hidden from the model in Cursor; whether the skill folder variable resolves (the skills fall back to "the folder containing this SKILL.md"); whether Cursor lists all five skill descriptions on every request.
+Known unknowns to report back: whether the plugin's hooks and rule load from a team marketplace install; the exact field names of Cursor's Read tool input (the adapter accepts the common ones and treats any line or range field as a ranged read); whether manual skills (`disable-model-invocation`) stay hidden from the model in Cursor; whether the skill folder variable resolves (the skills fall back to "the folder containing this SKILL.md"); whether Cursor lists all five skill descriptions on every request.
 
 ## Tracking in Cursor
 

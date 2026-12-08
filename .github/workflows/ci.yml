@@ -25,5 +25,8 @@ jobs:
       - name: Smoke test scripts
         run: |
           python plugins/token-optimizer/skills/audit/scripts/audit.py --cwd .
+          echo '{"hook_event_name":"SessionStart","session_id":"ci"}' | python plugins/token-optimizer/hooks/auto.py
+          echo '{"hook_event_name":"preToolUse","cursor_version":"1","tool_name":"Read","tool_input":{"path":"x"}}' | python plugins/token-optimizer/hooks/auto.py
+          python install.py --home ./ci-home --host cursor --project ./ci-proj
           python plugins/token-optimizer/skills/compress/scripts/estimate.py README.md
           python plugins/token-optimizer/skills/report/scripts/report.py --projects-dir . --summary-json --label ci

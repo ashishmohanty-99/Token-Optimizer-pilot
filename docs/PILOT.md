@@ -14,7 +14,7 @@ Find out, with measured numbers, whether the plugin reduces token use without hu
 | When | What |
 |---|---|
 | Day 0 | Lead confirms install works on one clean machine. Participants install (below) and note the date. |
-| Days 1 to 14 | Work as usual. Run `/token-optimizer:audit` once and act on the top 2 findings. Use `/token-optimizer:lean` when you want short answers. |
+| Days 1 to 14 | Work as usual: the plugin optimizes automatically. Run `/token-optimizer:audit` once and act on the top 2 findings. Use `/token-optimizer:lean` when you want short answers. On day 2, run `/token-optimizer:report` and confirm it says "Active in N sessions". |
 | Day 14 | Everyone exports a summary (below) and fills the feedback issue. |
 | Day 15 | Lead aggregates and decides. |
 
@@ -27,7 +27,11 @@ Find out, with measured numbers, whether the plugin reduces token use without hu
 /plugin install token-optimizer@token-optimizer-marketplace
 ```
 
-Requirements: Claude Code, Git, Python 3.9+ for the scripts (optional; the skills degrade to a manual checklist without it).
+Requirements: Claude Code, Git (on Windows: Git for Windows, for Git Bash), Python 3.9+. Without Python the automatic hooks silently do nothing and only the manual skills remain, so treat Python as required for the pilot.
+
+Already installed 0.4? Run `/plugin marketplace update token-optimizer-marketplace`, then `/plugin update token-optimizer@token-optimizer-marketplace`, and start a new session. 0.4 had no automatic part; 0.5 does.
+
+Not on Claude Code, or no marketplace access? `python install.py --project <project>` from a clone of the repo sets up Cursor, Claude Code, or `AGENTS.md` rules for any other agent.
 
 Install problems go in a feedback issue. Do not work around them silently; install failures are pilot data.
 
@@ -53,7 +57,7 @@ The summary contains numbers only. It has no file paths, commands, project names
 python3 skills/report/scripts/aggregate.py pilot/*.json
 ```
 
-Produces a per-person table and the team median change in weighted units per session.
+Produces a per-person table and the team median change in weighted units per session. The "Plugin-active sessions" column shows who was really running the plugin; exclude people with 0 from the before/after verdict.
 
 ## Go / no-go criteria (suggested, adjust before the pilot starts)
 
@@ -69,7 +73,7 @@ If criteria 2 or 3 fail but 1, 4, 5 hold: extend the pilot 2 weeks and focus on 
 
 ## Rollback
 
-`/plugin uninstall token-optimizer@token-optimizer-marketplace`. If the guard hook was added to project settings, remove the hook block. Nothing else persists except the ledger at `~/.claude/token-optimizer/`, which can be deleted.
+`/plugin uninstall token-optimizer@token-optimizer-marketplace`. To pause without uninstalling, set `TOKEN_OPT_DISABLE=1` (or `TOKEN_OPT_MODE=observe` to log only). If the 0.4 guard hook was added to project settings by hand, remove that hook block. Nothing else persists except the ledger at `~/.claude/token-optimizer/`, which can be deleted.
 
 ## Organization rollout (after a successful pilot)
 
@@ -81,4 +85,4 @@ If criteria 2 or 3 fail but 1, 4, 5 hold: extend the pilot 2 weeks and focus on 
 
 ## Announcement template
 
-> We are rolling out the token-optimizer plugin for Claude Code. It helps you see where your tokens go and cuts waste: `/token-optimizer:audit` (one-time health check), `/token-optimizer:report` (your usage), `/token-optimizer:lean` (short answers). Install: `/plugin marketplace add ashishmohanty-99/Token-Optimizer-pilot` then `/plugin install token-optimizer@token-optimizer-marketplace`. Everything runs locally; nothing is uploaded. The biggest single saving is free: use `/clear` when you switch tasks. Questions and bugs: <channel / issue link>.
+> We are rolling out the token-optimizer plugin for Claude Code. It cuts token waste automatically while you work (no commands needed) and shows where your tokens go: `/token-optimizer:audit` (one-time health check), `/token-optimizer:report` (your usage), `/token-optimizer:lean` (short answers). Install: `/plugin marketplace add ashishmohanty-99/Token-Optimizer-pilot` then `/plugin install token-optimizer@token-optimizer-marketplace`. Everything runs locally; nothing is uploaded. The biggest single saving is free: use `/clear` when you switch tasks. Questions and bugs: <channel / issue link>.

@@ -1,18 +1,5 @@
 {
-  "_comment": "Merge into .claude/settings.json. Copy guard_read.py to .claude/hooks/. On Windows use 'python' instead of 'python3' if needed.",
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Read",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_read.py\""
-          }
-        ]
-      }
-    ]
-  },
+  "_comment": "Optional. Merge into .claude/settings.json for hard deny rules on top of the plugin's automatic hooks (which need no setup).",
   "permissions": {
     "deny": [
       "Read(./node_modules/**)",

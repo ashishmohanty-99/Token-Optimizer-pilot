@@ -1,7 +1,7 @@
 {
   "name": "token-optimizer",
-  "version": "0.4.0",
-  "description": "Audit context bloat, compress prompts and memory files, and keep Claude's responses and tool use lean.",
+  "version": "0.5.0",
+  "description": "Cuts token use automatically (lean working rules, read guards, long-output trimming, context hints) and reports what it saved. Also audits context bloat and compresses prompts and memory files.",
   "author": {
     "name": "ashishmohanty-99"
   },

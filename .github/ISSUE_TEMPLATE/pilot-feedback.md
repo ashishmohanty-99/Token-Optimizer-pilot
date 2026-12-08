@@ -9,7 +9,9 @@ labels: pilot
 
 **Install worked first try (yes/no, details):**
 
-**Skills I used (audit / report / compress / lean / guard hook):**
+**Did the automatic part run? (`/token-optimizer:report` shows "Active in N sessions"):**
+
+**Skills I used (audit / report / compress / lean):**
 
 **What saved me the most (be specific):**
 
