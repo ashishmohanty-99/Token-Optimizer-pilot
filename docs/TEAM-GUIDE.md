@@ -58,6 +58,7 @@ In a Claude Code session or a Cursor agent chat:
 
 - Token counts are estimates (about 4 characters per token). Treat them as a guide, not an invoice.
 - Savings are measured by comparing before and after. Different work in different weeks changes the numbers, so we look at the team as a whole, not at individuals.
+- In Cursor, when a chat grows long your message is held once with a notice to start a new chat. Start one for a new task, or send the message again to carry on. Long chats are the biggest token cost we measured.
 - You may see the agent told that a read was blocked or shortened by token-optimizer. That is the plugin working; the agent then reads just the part it needs.
 - To switch the automatic part off, set the environment variable `TOKEN_OPT_DISABLE=1`.
 - If something breaks or an answer gets worse, say so in the feedback issue straight away. That is useful pilot data.

@@ -10,11 +10,13 @@ What the core does                         Claude Code            Cursor
   junk reads (lockfiles, node_modules)     blocked                blocked
   big unranged read                        capped to first lines  blocked once with guidance
   identical re-read of unchanged file      blocked once           blocked once
-  long shell output                        trimmed to head+tail   measured, model nudged
-  large context                            /clear hint to model   message at compaction
+  long shell output                        trimmed to head+tail   measured, model nudged (opt-in)
+  long chat (history re-sent every step)   /clear hint to model   prompt held once: "start a new chat"
   ledger of every action                   yes                    yes
 
 "Blocked once" means repeating the same call goes through, so the model is never stuck.
+In Cursor the read and shell guards are opt-in (install.py --guards): measured on real chats they
+saved about 1% while every hook call costs a process start. Chat length is what costs there.
 Tools with no hooks get the rules only (see install.py: AGENTS.md block).
 
 Switches (environment):
@@ -24,6 +26,10 @@ Switches (environment):
   TOKEN_OPT_CAP_LINES        lines returned by a capped read (default 400)
   TOKEN_OPT_BASH_MAX         shell output (tokens) above which it is trimmed (default 3000)
   TOKEN_OPT_CTX_NUDGE        context size (tokens) that triggers the /clear hint (default 120000)
+  TOKEN_OPT_CHAT_NUDGE       Cursor: chat transcript size (tokens) that triggers "start a new chat",
+                             and again after each further step of the same size (default 50000)
+  TOKEN_OPT_CHAT_MODE        Cursor: block (default: hold the prompt once and show the message),
+                             warn (show the message, let the prompt through), off
   TOKEN_GUARD_BLOCK_DIRS     extra blocked directories, comma separated, e.g. "dist,build"
   TOKEN_GUARD_DISABLE=1      turns off the read guards only
 
@@ -44,7 +50,7 @@ RULES = """Token-frugal working rules (token-optimizer). Apply silently. Never t
 - Bound command output: `| head -n 50`, `| tail -n 30`, `-q`, `--oneline`, `--stat`. Show failing tests only.
 - Batch independent lookups in one turn. Send broad exploration to a subagent that returns a short summary.
 - Skip lockfiles, node_modules, build output, minified and generated files unless the task is about them.
-- Edit with minimal diffs. Do not print whole files or restate the request. End with the result, no recap."""
+- Change existing files with targeted edits, never by rewriting the whole file. Do not print whole files or restate the request. End with the result, no recap."""
 
 BLOCK_DIRS = ("node_modules", ".git", "__pycache__")
 BLOCK_NAMES = {
@@ -58,6 +64,7 @@ NON_TEXT_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", "
 DEFAULT_CAP_BYTES = 48000
 DEFAULT_CAP_LINES = 400
 DEFAULT_CTX_NUDGE = 120000
+DEFAULT_CHAT_NUDGE = 50000
 DEFAULT_BASH_MAX = 3000
 TRIM_HEAD_CHARS = 4000
 TRIM_TAIL_CHARS = 4000
@@ -270,6 +277,7 @@ def context_tokens(transcript_path, tail_bytes=400000):
 #   {"cap": limit, "note": text}           run the read with a line limit
 #   {"replace_stdout": text}               swap the shell output the model sees
 #   {"user_message": text}                 show the user a message
+#   {"hold_prompt": text}                  do not send this prompt; show the user the message
 
 def core_session_start(ev, observe):
     prune_state()
@@ -383,7 +391,7 @@ def core_prompt(ev, observe):
         log("skill_use", 0, ev, m.group(1))
         return None
     if not HOSTS[ev["host"]]["prompt_context"]:
-        return None
+        return core_long_chat(ev, observe)
     ctx = context_tokens(ev.get("transcript_path"))
     if ctx < env_int("TOKEN_OPT_CTX_NUDGE", DEFAULT_CTX_NUDGE):
         return None
@@ -401,6 +409,44 @@ def core_prompt(ev, observe):
                        "the user to start a fresh session first (Claude Code: /clear, or /compact <what to keep> "
                        "if some history is needed), then answer anyway. If it continues the same task, say "
                        "nothing about this." % (ctx // 1000)}
+
+
+def chat_size(transcript_path):
+    """(tokens, user_turns) of a chat transcript, from its size on disk. (0, 0) if unreadable.
+
+    Transcripts of hosts like Cursor leave out tool results, so the real context is larger.
+    """
+    try:
+        with open(transcript_path, "rb") as fh:
+            data = fh.read()
+    except (OSError, TypeError):
+        return 0, 0
+    return len(data) // CHARS_PER_TOKEN, data.count(b'"role":"user"')
+
+
+def core_long_chat(ev, observe):
+    """For hosts where a hook cannot talk to the model at prompt time: tell the user directly."""
+    mode = os.environ.get("TOKEN_OPT_CHAT_MODE", "block").lower()
+    step = env_int("TOKEN_OPT_CHAT_NUDGE", DEFAULT_CHAT_NUDGE)
+    tokens, turns = chat_size(ev.get("transcript_path"))
+    if mode == "off" or step <= 0 or tokens < step:
+        return None
+    state = load_state(ev["ctx"])
+    level = tokens // step
+    if level <= state.get("chat_level", 0):
+        return None
+    state["chat_level"] = level
+    save_state(ev["ctx"], state)
+    log("chat_nudge", 0, ev, "%dk %d turns" % (tokens // 1000, turns))
+    if observe:
+        return None
+    text = ("token-optimizer: this chat is now over %dk tokens (%d messages from you), and its history is re-sent "
+            "on every step the agent takes. If your next request is a new task, start a new chat and paste a "
+            "two-line summary of what matters." % (tokens // 1000, turns))
+    if mode == "warn":
+        return {"user_message": text}
+    return {"hold_prompt": text + " To continue in this chat anyway, send your message again; "
+                                  "you will not be asked again until it has grown by another %dk." % (step // 1000)}
 
 
 def core_skill(ev, observe):
@@ -493,7 +539,7 @@ def cursor_event(p, argv=()):
         # the plugin ships the rules as an always-on rule file, so it passes "rules-file" to skip injection
         return dict(ev, type="session_start", rules_elsewhere="rules-file" in argv)
     if name == "beforeSubmitPrompt":
-        return dict(ev, type="prompt", prompt=p.get("prompt"))
+        return dict(ev, type="prompt", prompt=p.get("prompt"), transcript_path=p.get("transcript_path"))
     if name == "preCompact":
         return dict(ev, type="compact", context_tokens=p.get("context_tokens"))
     if name == "preToolUse" and tool == "Read":
@@ -533,6 +579,8 @@ def cursor_output(ev, action):
                    user_message="token-optimizer redirected a wasteful file read.")
     elif "user_message" in action:
         out["user_message"] = action["user_message"]
+    elif "hold_prompt" in action:
+        out.update({"continue": False, "user_message": action["hold_prompt"]})
     return out
 
 

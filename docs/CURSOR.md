@@ -11,10 +11,10 @@ Status: the Cursor packaging follows Cursor's plugin and hooks documentation (`.
 | `report` (exact tokens from transcripts) | yes | **no**: Cursor writes no transcripts |
 | Tracking | transcripts + ledger | dashboard usage export + `usage_compare.py` |
 | Working rules, always on | injected at session start | rule file `rules/token-frugal.mdc` |
-| Junk reads blocked; identical re-reads blocked once | yes | yes |
-| Big unranged read | capped to 400 lines | blocked once with guidance (Cursor hooks cannot rewrite a read) |
-| Long shell output | trimmed | measured, model nudged (Cursor hooks cannot replace output) |
-| Large-context hint | to the model, past 120k | message at compaction |
+| Long chat | hint to the model past 120k tokens | your prompt is held once per 50k tokens of chat, with a message to start a new chat; send it again to continue |
+| Junk reads blocked; identical re-reads blocked once | yes | opt-in (`--guards`) |
+| Big unranged read | capped to 400 lines | opt-in: blocked once with guidance |
+| Long shell output | trimmed | opt-in: measured, model nudged |
 | Activity ledger | yes | yes |
 
 The `audit` and `compress` savings are model-independent: a shorter always-on rule or fewer MCP servers saves tokens whichever Claude model Auto selects.
@@ -40,7 +40,7 @@ The `audit` and `compress` savings are model-independent: a shorter always-on ru
 
 1. In an agent chat ask: "Run the token audit on this project." Expect the audit report, or a clear statement that Python is missing.
 2. Ask: "Compress my AGENTS.md (or a rule file) with the compress skill." Expect a before/after estimate and no file write until you agree.
-3. Ask the agent to read a large file in full (over 48 KB). Expect it to be told to search or read a range instead; then check that `~/.claude/token-optimizer/ledger.jsonl` exists and has lines with `"host": "cursor"`. No ledger means the hooks are not running: look at the Hooks tab under Customize, and the Hooks output channel, for errors.
+3. Send any message, then check that `~/.claude/token-optimizer/ledger.jsonl` exists and has a `session` line with `"host": "cursor"`. In a long chat (over about 50k tokens) your next message is held once with a "start a new chat" notice; that is the plugin working. No ledger means the hooks are not running: look at the Hooks tab under Customize, and the Hooks output channel, for errors.
 4. Note anything that failed: skill not found, script path not resolved, Python missing, hooks not firing, a read that stayed blocked, skill descriptions all loading (see below).
 5. Post the result in the pilot feedback issue.
 

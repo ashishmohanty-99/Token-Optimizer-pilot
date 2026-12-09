@@ -28,6 +28,7 @@ The automatic hooks (`hooks/auto.py`) write to it on their own, in every session
 | `output_trimmed` | Bash output over ~3k tokens cut to head and tail | one-time saving: the part removed |
 | `large_output` | long shell output in a tool whose hooks cannot trim it (Cursor) | observation only, not a saving |
 | `context_nudge` | model told to suggest `/clear` or `/compact` (context over 120k) | activity; the effect shows in section 1 |
+| `chat_nudge` | Cursor: prompt held with a "start a new chat" notice (every 50k tokens of chat) | activity; the effect shows in tokens per request |
 | `skill_use` | a plugin skill was run | activity |
 | `compress` | file compressed (`estimate.py --compare --log`) | recurring: saved on every session that loads it |
 

@@ -3,6 +3,9 @@
 
   python install.py                    detect the tools on this machine and set up each one
   python install.py --host cursor      Cursor: user-level hooks, skills (and the rule, with --project)
+  python install.py --host cursor --guards
+                                       also check every file read and shell command (slower: one
+                                       process start per call; worth it only with large files)
   python install.py --host claude      Claude Code: user-level hooks in settings.json, skills
   python install.py --host agents --project .
                                        any other tool: add the working rules to AGENTS.md
@@ -96,14 +99,15 @@ def remove_skills(dest):
 
 # ---------------------------------------------------------------- Cursor
 
-def cursor_install(home, project, out):
+def cursor_install(home, project, out, guards=False):
     copy_runtime(home, out)
     cfg_path = home / ".cursor" / "hooks.json"
     cfg = read_json(cfg_path)
     cfg.setdefault("version", 1)
     hooks = cfg.setdefault("hooks", {})
-    wanted = {"sessionStart": {}, "preToolUse": {"matcher": "Read"}, "postToolUse": {"matcher": "Shell"},
-              "preCompact": {}}
+    wanted = {"sessionStart": {}, "beforeSubmitPrompt": {}, "preCompact": {}}
+    if guards:
+        wanted.update({"preToolUse": {"matcher": "Read"}, "postToolUse": {"matcher": "Shell"}})
     for event in list(hooks):  # drop entries of ours from events an older version registered
         hooks[event] = [h for h in hooks[event] if not ours(h)]
         if not hooks[event]:
@@ -228,6 +232,8 @@ def main(argv=None):
     ap.add_argument("--project", help="project directory, for the Cursor rule file and AGENTS.md")
     ap.add_argument("--home", default=str(Path.home()), help=argparse.SUPPRESS)
     ap.add_argument("--uninstall", action="store_true")
+    ap.add_argument("--guards", action="store_true",
+                    help="Cursor: also hook every file read and shell command")
     args = ap.parse_args(argv)
     home = Path(args.home)
     hosts = detect(home, args.project) if args.host == "auto" else [args.host]
@@ -238,7 +244,10 @@ def main(argv=None):
         return 1
     out = []
     for h in hosts:
-        HOSTS[h][1 if args.uninstall else 0](home, args.project, out)
+        if h == "cursor" and not args.uninstall:
+            cursor_install(home, args.project, out, guards=args.guards)
+        else:
+            HOSTS[h][1 if args.uninstall else 0](home, args.project, out)
     if args.uninstall and runtime_dir(home).is_dir():
         shutil.rmtree(runtime_dir(home))
     print("%s: %s" % ("Removed" if args.uninstall else "Installed", ", ".join(hosts)))

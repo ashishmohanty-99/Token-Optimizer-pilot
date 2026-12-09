@@ -518,6 +518,39 @@ class HookTests(unittest.TestCase):
         self.assertEqual(kinds.count("large_output"), 3)
         self.assertIn("skill_use", kinds)
 
+    def prompt(self, transcript, conv="c1"):
+        return guard.handle({"hook_event_name": "beforeSubmitPrompt", "cursor_version": "3", "prompt": "next",
+                             "conversation_id": conv, "transcript_path": str(transcript)})
+
+    def chat(self, kilotokens, turns=3):
+        t = self.d / "chat.jsonl"
+        line = json.dumps({"role": "user", "message": {"content": []}}, separators=(",", ":"))
+        body = "\n".join([line] * turns)
+        t.write_text(body + "\n" + "x" * (kilotokens * 4000 - len(body)), encoding="utf-8")
+        return t
+
+    def test_long_cursor_chat_holds_prompt_once_per_step(self):
+        self.assertEqual(self.prompt(self.chat(20)), {"continue": True})
+        out = self.prompt(self.chat(60, turns=12))
+        self.assertFalse(out["continue"])
+        self.assertIn("start a new chat", out["user_message"])
+        self.assertIn("12 messages", out["user_message"])
+        self.assertEqual(self.prompt(self.chat(60)), {"continue": True})   # resend goes through
+        self.assertEqual(self.prompt(self.chat(90)), {"continue": True})   # same 50k step
+        self.assertFalse(self.prompt(self.chat(110))["continue"])           # next step
+        self.assertEqual(self.prompt(self.d / "missing.jsonl", conv="c9"), {"continue": True})
+        self.assertEqual([r["kind"] for r in self.ledger()], ["chat_nudge", "chat_nudge"])
+
+    def test_long_chat_warn_and_off_modes(self):
+        import os
+        self.addCleanup(lambda: os.environ.pop("TOKEN_OPT_CHAT_MODE", None))
+        os.environ["TOKEN_OPT_CHAT_MODE"] = "warn"
+        out = self.prompt(self.chat(60))
+        self.assertTrue(out["continue"])
+        self.assertIn("new chat", out["user_message"])
+        os.environ["TOKEN_OPT_CHAT_MODE"] = "off"
+        self.assertEqual(self.prompt(self.chat(200), conv="c2"), {"continue": True})
+
     def test_first_hook_marks_session_active_without_session_start(self):
         small = self.d / "small.py"
         small.write_text("x = 1", encoding="utf-8")
@@ -609,7 +642,7 @@ class InstallTests(unittest.TestCase):
         cfg_path.write_text(json.dumps({"version": 1, "hooks": {"preToolUse": [{"command": "./mine.sh"}]}}),
                             encoding="utf-8")
         for _ in range(2):
-            self.assertEqual(self.run_install("--host", "cursor", "--project", str(self.proj)), 0)
+            self.assertEqual(self.run_install("--host", "cursor", "--project", str(self.proj), "--guards"), 0)
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         pre = cfg["hooks"]["preToolUse"]
         self.assertEqual(len(pre), 2)
@@ -623,6 +656,12 @@ class InstallTests(unittest.TestCase):
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         self.assertEqual(cfg["hooks"], {"preToolUse": [{"command": "./mine.sh"}]})
         self.assertFalse((self.home / ".token-optimizer").exists())
+
+    def test_cursor_default_install_has_no_per_call_hooks(self):
+        self.assertEqual(self.run_install("--host", "cursor", "--guards"), 0)
+        self.assertEqual(self.run_install("--host", "cursor"), 0)  # re-install without guards removes them
+        cfg = json.loads((self.home / ".cursor" / "hooks.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(cfg["hooks"]), ["beforeSubmitPrompt", "preCompact", "sessionStart"])
 
     def test_claude_install_merges_settings(self):
         import os

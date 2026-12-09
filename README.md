@@ -10,19 +10,21 @@ No setup and no commands. The same decisions run everywhere (`hooks/auto.py`); e
 
 | Saving | Claude Code | Cursor | Any other agent |
 |---|---|---|---|
-| Six working rules (search before reading, read ranges, bound output, batch lookups, minimal diffs, no recap) | injected at session and subagent start | always-on rule file | `AGENTS.md` block |
-| Lockfiles, `node_modules`, `.git`, minified files, source maps | read blocked | read blocked | rule only |
-| Unranged read of a file over 48 KB | cut to the first 400 lines, model told how to get the rest | blocked once with guidance to search or read a range | rule only |
-| Identical re-read of an unchanged file | blocked once | blocked once | rule only |
-| Shell output over about 3k tokens | trimmed to head and tail | measured, model told to bound similar commands | rule only |
-| Large context | model suggests `/clear` or `/compact` past 120k tokens | message when the chat is compacted | rule only |
+| Six working rules (search before reading, read ranges, bound output, batch lookups, targeted edits, no recap) | injected at session and subagent start | always-on rule file | `AGENTS.md` block |
+| Long chat (history re-sent on every step) | model suggests `/clear` or `/compact` past 120k tokens | your prompt is held once per 50k tokens of chat with a "start a new chat" message; send again to continue | rule only |
+| Lockfiles, `node_modules`, `.git`, minified files, source maps | read blocked | read blocked (opt-in) | rule only |
+| Unranged read of a file over 48 KB | cut to the first 400 lines, model told how to get the rest | blocked once with guidance (opt-in) | rule only |
+| Identical re-read of an unchanged file | blocked once | blocked once (opt-in) | rule only |
+| Shell output over about 3k tokens | trimmed to head and tail | measured, model told to bound similar commands (opt-in) | rule only |
 | Activity log for `report` | yes | yes | no |
 
-"Blocked once" means repeating the same call goes through, so the agent is never stuck. The differences are limits of each tool's hook interface, not of this plugin: Cursor hooks cannot rewrite a read or replace shell output, and a tool with no hooks can only be given rules, which are advice to the model and not enforced.
+"Blocked once" means repeating the same call goes through, so the agent is never stuck.
+
+**Why the Cursor guards are opt-in.** Measured on three weeks of real Cursor chats (27 chats, 1,084 file reads), the read and shell guards would have saved about 1% of new content, while each hook call costs a process start (about 4 seconds on the test machine). In the same data one 152-message chat accounted for roughly 70% of all history re-sent. So in Cursor the default hooks act on chat length only, once per message you send; add the guards with `install.py --host cursor --guards` if your project has very large files. The differences are limits of each tool's hook interface, not of this plugin: Cursor hooks cannot rewrite a read or replace shell output, and a tool with no hooks can only be given rules, which are advice to the model and not enforced.
 
 Every hook action is logged locally and shown by the report skill under "What the plugin did". Needs Python 3.9+ (and, for Claude Code on Windows, Git Bash); without it the hooks do nothing and the session is unaffected. Each hooked tool call starts Python once, which adds a fraction of a second (more on machines with slow process startup).
 
-Switches (environment variables): `TOKEN_OPT_DISABLE=1` off, `TOKEN_OPT_MODE=observe` log only, `TOKEN_OPT_CAP_BYTES`, `TOKEN_OPT_CAP_LINES`, `TOKEN_OPT_BASH_MAX`, `TOKEN_OPT_CTX_NUDGE` thresholds, `TOKEN_GUARD_BLOCK_DIRS="dist,build"` extra blocked folders.
+Switches (environment variables): `TOKEN_OPT_DISABLE=1` off, `TOKEN_OPT_MODE=observe` log only, `TOKEN_OPT_CAP_BYTES`, `TOKEN_OPT_CAP_LINES`, `TOKEN_OPT_BASH_MAX`, `TOKEN_OPT_CTX_NUDGE` thresholds, `TOKEN_OPT_CHAT_NUDGE` (Cursor chat size per warning, default 50000) and `TOKEN_OPT_CHAT_MODE=block|warn|off`, `TOKEN_GUARD_BLOCK_DIRS="dist,build"` extra blocked folders.
 
 ## Skills
 

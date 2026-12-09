@@ -23,7 +23,7 @@ CHARS_PER_TOKEN = 4
 TOOL_VERSION = "0.5.0"
 # ledger kinds written by hooks/auto.py and estimate.py
 SAVING_KINDS = ("guard_block", "read_capped", "read_forced", "dup_read_blocked", "output_trimmed", "compress")
-ACTION_KINDS = ("guard_block", "read_capped", "dup_read_blocked", "output_trimmed", "large_output", "context_nudge")
+ACTION_KINDS = ("guard_block", "read_capped", "dup_read_blocked", "output_trimmed", "large_output", "context_nudge", "chat_nudge")
 KIND_LABELS = {
     "session": "sessions with the working rules injected",
     "subagent": "subagents given the working rules",
@@ -34,6 +34,7 @@ KIND_LABELS = {
     "dup_read_blocked": "re-reads of unchanged files stopped",
     "output_trimmed": "long command outputs trimmed",
     "context_nudge": "large-context hints (/clear, /compact)",
+    "chat_nudge": "long-chat warnings (start a new chat)",
     "skill_use": "plugin skills run",
     "compress": "files compressed (saved again every session)",
 }

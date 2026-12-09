@@ -8,4 +8,4 @@ Token-frugal working rules (token-optimizer). Apply silently. Never trade correc
 - Bound command output: `| head -n 50`, `| tail -n 30`, `-q`, `--oneline`, `--stat`. Show failing tests only.
 - Batch independent lookups in one turn. Send broad exploration to a subagent that returns a short summary.
 - Skip lockfiles, node_modules, build output, minified and generated files unless the task is about them.
-- Edit with minimal diffs. Do not print whole files or restate the request. End with the result, no recap.
+- Change existing files with targeted edits, never by rewriting the whole file. Do not print whole files or restate the request. End with the result, no recap.
