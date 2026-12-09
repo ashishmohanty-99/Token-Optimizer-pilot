@@ -341,9 +341,11 @@ class HookTests(unittest.TestCase):
                 os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         self.addCleanup(restore)
 
-    def ledger(self):
+    def ledger(self, with_first_hook=False):
         f = self.d / "home" / "ledger.jsonl"
-        return [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+        rows = [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines()] if f.exists() else []
+        # the automatic "session is active" marker is tested on its own
+        return [r for r in rows if with_first_hook or r["detail"] != "first hook"]
 
     def read(self, path, sid="s", **inp):
         return guard.handle({"hook_event_name": "PreToolUse", "tool_name": "Read", "session_id": sid,
@@ -515,6 +517,17 @@ class HookTests(unittest.TestCase):
         kinds = [r["kind"] for r in self.ledger()]
         self.assertEqual(kinds.count("large_output"), 3)
         self.assertIn("skill_use", kinds)
+
+    def test_first_hook_marks_session_active_without_session_start(self):
+        small = self.d / "small.py"
+        small.write_text("x = 1", encoding="utf-8")
+        self.assertEqual(self.cursor_read(small, uid="a"), {"permission": "allow"})
+        self.assertEqual(self.cursor_read(small, uid="b"), {"permission": "allow"})
+        rows = self.ledger(with_first_hook=True)
+        self.assertEqual([(r["kind"], r["detail"], r["host"]) for r in rows], [("session", "first hook", "cursor")])
+        r = report.build(report_args(self.d / "projects"))
+        self.assertEqual(r["activity"]["active_sessions"], 1)
+        self.assertNotIn("hooks are not running", report.render(r))
 
     def test_rule_file_and_cursor_config_match_the_core(self):
         rule = (PLUGIN / "rules" / "token-frugal.mdc").read_text(encoding="utf-8")

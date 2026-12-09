@@ -4,7 +4,6 @@
     "sessionStart": [ { "command": "./hooks/run.cmd rules-file", "timeout": 10 } ],
     "preToolUse": [ { "command": "./hooks/run.cmd", "matcher": "Read", "timeout": 10 } ],
     "postToolUse": [ { "command": "./hooks/run.cmd", "matcher": "Shell", "timeout": 10 } ],
-    "beforeSubmitPrompt": [ { "command": "./hooks/run.cmd", "timeout": 10 } ],
     "preCompact": [ { "command": "./hooks/run.cmd", "timeout": 10 } ]
   }
 }
